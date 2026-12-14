@@ -161,6 +161,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .tbadge .tshield{fill:var(--panel2);stroke:var(--line);stroke-width:1.5;transition:fill .2s,stroke .2s}
 .tbadge-txt{font-size:10px;font-weight:700;fill:var(--muted)}
 .tbadge-mark{font-size:15px;font-weight:700;fill:var(--muted)}
+.tbig .tbadge-txt{font-size:11px}
+.tbig .tbadge-mark{font-size:18px}
+.tbadge-txt.ks2{font-size:9px;letter-spacing:-.2px}
 .tbadge.ok .tshield{fill:rgba(46,160,67,.2);stroke:var(--ok)}
 .tbadge.ok .tbadge-txt,.tbadge.ok .tbadge-mark{fill:#8ef0a6}
 .tbadge.bad .tshield{fill:rgba(248,81,73,.3);stroke:var(--red);stroke-width:1.8}

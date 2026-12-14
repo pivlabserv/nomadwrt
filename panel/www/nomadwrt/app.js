@@ -36,7 +36,7 @@
     var ksOn = !!st.ks_active;
     tclass("t-ks", "tbadge", ksOn ? "ok" : "");          // green when active, greyed when not
     setText("t-ks-mark", ksOn ? "✓" : "✗");
-    tclass("t-tor", "tbadge", st.tor === "on" ? "ok" : "bad");   // green on / red off
+    tclass("t-tor", "tbadge", st.tor === "on" ? "bad" : "");   // red when on, grey when off
     var ap24 = !!st.ssid24, ap5 = !!st.ssid5;
     tclass("t-ap24", "tnode", ap24 ? "active" : ""); tclass("tl-ap24", "tline", ap24 ? "on" : "");
     tclass("t-ap5", "tnode", ap5 ? "active" : ""); tclass("tl-ap5", "tline", ap5 ? "on" : "");
