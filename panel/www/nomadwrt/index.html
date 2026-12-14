@@ -48,6 +48,11 @@
       <div class="tile-sub" id="sub-tor">&nbsp;</div>
       <button id="tor-toggle" class="switch hidden" role="switch" aria-checked="false" aria-label="Toggle TOR"><span class="knob"></span></button>
     </div>
+    <div class="tile">
+      <div class="tile-label">Clients</div>
+      <div class="tile-value"><span class="dot ok"></span><span id="val-clients">&hellip;</span></div>
+      <div class="tile-sub">on the LAN</div>
+    </div>
   </section>
 
   <!-- security & network -->
@@ -73,6 +78,11 @@
         <div class="row-k">Kill switch</div>
         <div class="row-v"><span id="val-ks" class="badge"></span><div id="sub-ks" class="muted small"></div></div>
         <button id="btn-kstest" class="btn small">Test</button>
+      </div>
+      <div class="row">
+        <div class="row-k">Lifeline</div>
+        <div class="row-v"><span id="val-lifeline" class="badge"></span> <span id="sub-lifeline" class="muted small mono"></span></div>
+        <span></span>
       </div>
     </div>
   </section>
@@ -136,6 +146,15 @@
         <button type="button" id="join-cancel" class="btn ghost">Cancel</button>
       </div>
     </form>
+  </section>
+
+  <!-- panic -->
+  <section class="block danger">
+    <div class="block-head">
+      <h2>Panic</h2>
+      <button id="btn-panic" class="btn danger-btn">Cut all uplinks</button>
+    </div>
+    <p class="hint">Immediately disables all uplinks (Wi-Fi, Ethernet, LTE). No internet until you pick an uplink again. The panel stays reachable on the LAN.</p>
   </section>
 
   <footer class="foot">

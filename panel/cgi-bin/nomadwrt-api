@@ -141,6 +141,12 @@ case "$ACTION" in
 		send 200 "$(ks_test_json)"
 		;;
 
+	panic)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		r="$(panic)"
+		[ "$r" = ok ] && send 200 '{"ok":true,"panic":true}' || err 500 "panic failed"
+		;;
+
 	*)
 		err 400 "unknown action"
 		;;

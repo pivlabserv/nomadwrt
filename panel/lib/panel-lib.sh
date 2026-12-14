@@ -26,6 +26,7 @@ AP_IFACE_5="${AP_IFACE_5:-}"
 KS_CHAIN="${KS_CHAIN:-pw_killswitch_fwd}"
 IPCHECK_URL="${IPCHECK_URL:-https://ipinfo.io/json}"
 DNSLEAK_HOST="${DNSLEAK_HOST:-o-o.myaddr.l.google.com}"
+LIFELINE_IFACE="${LIFELINE_IFACE:-wt0}"
 
 STATE="${PW_STATE:-/tmp/nomadwrt}"
 RB_DIR="$STATE/rollback"
@@ -331,11 +332,45 @@ ks_test_json() {
 		"$pass" "${bh:-0}" "${vpnrt:-0}" "${nf:-0}" "$(dns_locked)"
 }
 
+# ---------------------------------------------------------------------------
+# EXTRAS  (signal, clients, lifeline, panic)
+# ---------------------------------------------------------------------------
+uplink_signal() {
+	# dBm for the active uplink (wifi via iwinfo, lte via mmcli); "" otherwise
+	local up; up="$(active_uplink_key)"
+	case "$up" in
+		wifi) command -v iwinfo >/dev/null 2>&1 && iwinfo "$DEV_WIFI" info 2>/dev/null | sed -n 's/.*Signal: *\(-\{0,1\}[0-9]\{1,\}\) dBm.*/\1 dBm/p' | head -n1 ;;
+		lte)  command -v mmcli  >/dev/null 2>&1 && mmcli -m any --signal-get 2>/dev/null | sed -n 's/.*rssi: *\(-\{0,1\}[0-9.]\{1,\}\) dBm.*/\1 dBm/p' | head -n1 ;;
+	esac
+}
+
+client_count() { if [ -f /tmp/dhcp.leases ]; then wc -l < /tmp/dhcp.leases | tr -d ' '; else echo 0; fi; }
+
+lifeline_status() {
+	local ip; ip="$(dev_ipv4 "$LIFELINE_IFACE")"
+	if [ -n "$ip" ]; then echo "up $ip"; else echo "down"; fi
+}
+
+panic() {
+	# deliberate kill: disable ALL uplinks (no egress). NOT rollback-wrapped.
+	# Recover by pressing an uplink button (uplink_set re-enables one).
+	local k ifc
+	for k in wifi eth lte; do
+		eval "ifc=\$IFACE_$(echo "$k" | tr a-z A-Z)"
+		[ -n "$ifc" ] && uci set "network.$ifc.disabled=1"
+	done
+	uci commit network
+	/etc/init.d/network reload >/dev/null 2>&1
+	log "PANIC: all uplinks disabled"
+	echo "ok"
+}
+
 status_json() {
-	local up updev vpn_state vpn_age tor_state tor_ready pend p_action p_remain p_dl p_tok
+	local up updev vpn_state vpn_age tor_state tor_ready ll_state ll_ip pend p_action p_remain p_dl p_tok
 	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"
-	set -- $(vpn_status);     vpn_state="$1"; vpn_age="$2"
-	set -- $(cebulka_status); tor_state="$1"; tor_ready="$2"
+	set -- $(vpn_status);      vpn_state="$1"; vpn_age="$2"
+	set -- $(cebulka_status);  tor_state="$1"; tor_ready="$2"
+	set -- $(lifeline_status); ll_state="$1"; ll_ip="$2"
 	pend=false; p_action=""; p_remain=-1; p_dl=""; p_tok=""
 	if [ -f "$PENDING" ]; then
 		pend=true
@@ -351,6 +386,8 @@ status_json() {
 	printf '"ipv6":"%s",' "$(ipv6_status)"
 	printf '"dns":"%s","dns_locked":%s,' "$(jstr "$(dns_upstream)")" "$(dns_locked)"
 	printf '"ks_active":%s,' "$(ks_active)"
+	printf '"signal":"%s","clients":%s,' "$(jstr "$(uplink_signal)")" "$(client_count)"
+	printf '"lifeline":"%s","lifeline_ip":"%s",' "$ll_state" "$(jstr "$ll_ip")"
 	printf '"ssid24":"%s","ssid5":"%s",' "$(jstr "$(ap_ssid "$AP_IFACE_24")")" "$(jstr "$(ap_ssid "$AP_IFACE_5")")"
 	printf '"timeout":%s,' "$ROLLBACK_TIMEOUT"
 	printf '"pending":%s' "$pend"

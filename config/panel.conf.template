@@ -46,3 +46,6 @@ KS_CHAIN="pw_killswitch_fwd"
 # endpoints for the on-demand tests (exit IP + DNS-leak probe)
 IPCHECK_URL="https://ipinfo.io/json"
 DNSLEAK_HOST="o-o.myaddr.l.google.com"
+
+# out-of-band lifeline interface (NetBird / mesh) for the Lifeline tile
+LIFELINE_IFACE="wt0"

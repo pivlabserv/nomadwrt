@@ -6,6 +6,7 @@
   var UPMAP = { wifi: "Wi-Fi", eth: "Ethernet", lte: "LTE", none: "none" };
 
   var local = null;            // pending risky change { token, deadline(ms), action }
+  var panicArmed = false, panicTimer = null;
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -41,7 +42,7 @@
     var up = st.uplink || "none";
     var upip = st["ip_" + up] || "";
     setText("val-uplink", UPMAP[up] || up);
-    setText("sub-uplink", up === "none" ? " " : (st.uplink_dev || "") + (upip ? " · " + upip : ""));
+    setText("sub-uplink", up === "none" ? " " : (st.uplink_dev || "") + (upip ? " · " + upip : "") + (st.signal ? " · " + st.signal : ""));
     setDot("dot-uplink", up === "none" ? "red" : "ok");
     var btns = document.querySelectorAll(".big");
     for (var i = 0; i < btns.length; i++) {
@@ -84,6 +85,14 @@
 
     // Kill switch
     badge("val-ks", st.ks_active ? "ok" : "bad", st.ks_active ? "active" : "inactive");
+
+    // Lifeline (NetBird)
+    var ll = st.lifeline || "down";
+    badge("val-lifeline", ll === "up" ? "ok" : "bad", ll === "up" ? "up" : "down");
+    setText("sub-lifeline", ll === "up" ? (st.lifeline_ip || "") : "");
+
+    // Clients on the LAN
+    setText("val-clients", (st.clients !== undefined && st.clients !== null) ? st.clients : "—");
 
     // SSIDs
     setText("val-ssid24", dash(st.ssid24));
@@ -195,6 +204,23 @@
     }).catch(function () { b.disabled = false; b.textContent = "Test"; setText("sub-ks", "test failed"); });
   }
 
+  function panic() {
+    var b = $("btn-panic");
+    if (!panicArmed) {
+      panicArmed = true; b.classList.add("armed"); b.textContent = "Tap again to cut all";
+      panicTimer = setTimeout(function () { panicArmed = false; b.classList.remove("armed"); b.textContent = "Cut all uplinks"; }, 3000);
+      return;
+    }
+    clearTimeout(panicTimer); panicArmed = false; b.classList.remove("armed");
+    b.textContent = "Cutting…"; b.disabled = true;
+    setStatus("PANIC — cutting all uplinks…");
+    api("panic", "POST", {}).then(function (res) {
+      b.disabled = false; b.textContent = "Cut all uplinks";
+      setStatus(res && res.ok ? "all uplinks down — pick one to reconnect" : "panic failed");
+      refresh();
+    }).catch(function () { b.disabled = false; b.textContent = "Cut all uplinks"; setStatus("panic failed"); });
+  }
+
   /* ---- wifi scan / join ---- */
   function scan() {
     var btn = $("btn-scan"); btn.disabled = true; btn.textContent = "Scanning…";
@@ -261,6 +287,7 @@
     $("btn-ipcheck").addEventListener("click", ipcheck);
     $("btn-dnstest").addEventListener("click", dnstest);
     $("btn-kstest").addEventListener("click", kstest);
+    $("btn-panic").addEventListener("click", panic);
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 
