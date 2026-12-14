@@ -135,3 +135,11 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .danger-btn:hover{background:#ff6a60;border-color:#ff6a60}
 .danger-btn.armed{background:#ff6a60;border-color:#ff6a60;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.55}}
+
+.danger-banner{background:linear-gradient(180deg,rgba(248,81,73,.16),rgba(248,81,73,.05));border-color:rgba(248,81,73,.55)}
+.danger-banner strong{color:var(--red)}
+.btn.wide{width:100%;padding:13px 16px;margin-bottom:6px}
+.btn.pub{background:rgba(74,163,255,.12);border-color:var(--accent2)}
+.btn.pub:hover{background:rgba(74,163,255,.2)}
+.btn .dim{font-weight:400;color:var(--muted);margin-left:4px}
+.portal-status{min-height:14px;margin-bottom:8px}

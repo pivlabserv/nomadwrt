@@ -30,6 +30,16 @@
     </div>
   </section>
 
+  <!-- portal (public network) warning banner -->
+  <section id="portal-banner" class="banner danger-banner hidden" aria-live="assertive">
+    <div class="banner-head"><span class="dot red"></span><strong>Portal mode &mdash; traffic is NOT protected</strong></div>
+    <p id="portal-banner-msg">Pass the hotel / airport login page on a device connected to this router, then re-secure.</p>
+    <div class="banner-actions">
+      <button id="btn-secure" class="btn ok">Secure now (VPN + kill switch)</button>
+      <span id="portal-banner-state" class="muted small"></span>
+    </div>
+  </section>
+
   <!-- status tiles -->
   <section class="tiles">
     <div class="tile">
@@ -66,7 +76,7 @@
       </div>
       <div class="row">
         <div class="row-k">DNS</div>
-        <div class="row-v"><span id="val-dns" class="mono">&hellip;</span> <span id="badge-dns" class="badge"></span><div id="sub-dns" class="muted small"></div></div>
+        <div class="row-v"><span id="val-dns" class="mono">&hellip;</span> <span id="badge-dns" class="badge"></span> <span id="badge-dnsenc" class="badge"></span><div id="sub-dns" class="muted small"></div></div>
         <button id="btn-dnstest" class="btn small">Leak test</button>
       </div>
       <div class="row">
@@ -78,6 +88,16 @@
         <div class="row-k">Kill switch</div>
         <div class="row-v"><span id="val-ks" class="badge"></span><div id="sub-ks" class="muted small"></div></div>
         <button id="btn-kstest" class="btn small">Test</button>
+      </div>
+      <div class="row">
+        <div class="row-k">Uplink MAC</div>
+        <div class="row-v"><span id="val-mac" class="mono">&hellip;</span></div>
+        <button id="btn-macrotate" class="btn small">Randomize</button>
+      </div>
+      <div class="row">
+        <div class="row-k">VPN server</div>
+        <div class="row-v"><span id="val-vpnep" class="mono">&hellip;</span></div>
+        <button id="btn-vpnrecon" class="btn small">Reconnect</button>
       </div>
     </div>
   </section>
@@ -148,6 +168,8 @@
       <h2>Join a Wi-Fi network</h2>
       <button id="btn-scan" class="btn small">Scan</button>
     </div>
+    <button id="btn-pubnet" class="btn wide pub">Connect to a public network <span class="dim">(hotel, airport, cafe)</span></button>
+    <div id="portal-status" class="muted small portal-status">&nbsp;</div>
     <ul id="scanlist" class="scanlist"><li class="muted">Press &ldquo;Scan&rdquo; to list nearby networks.</li></ul>
 
     <form id="joinform" class="joinform hidden" autocomplete="off">

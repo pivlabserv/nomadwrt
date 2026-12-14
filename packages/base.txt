@@ -30,6 +30,10 @@ tailscale
 # NetBird is vendor-specific (see note below); wireguard-tools above also
 # covers the direct WireGuard P2P link to the lab.
 
+# Optional encrypted DNS (the panel shows DoT/DoH status if one is running):
+#   apk add https-dns-proxy     # DNS-over-HTTPS   (or:  stubby  for DNS-over-TLS)
+#   + banIP/adblock to block clients' own DoH, so they can't bypass your resolver
+
 # --- not pinned here (operator / vendor specific) --------------------------
 # NetBird lifeline (out-of-band mesh access): install the vendor package,
 #   then:  netbird up --management-url <url> --setup-key <key>

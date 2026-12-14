@@ -32,6 +32,7 @@ STA_WIFI_SECTION="wifinet_sta"; VPN_IFACE="wgvpn"; VPN_DNS=""
 CEBULKA_CMD="cebulka"; PANEL_PORT="8080"; ROLLBACK_TIMEOUT="90"; LAN_IP=""
 AP_IFACE_24=""; AP_IFACE_5=""; KS_CHAIN="pw_killswitch_fwd"
 LIFELINE_IFACE="wt0"; TS_IFACE="tailscale0"; LAB_WG_IFACE="wg_lab"
+LAN_RULE_SECTION="rule_lan100"; PORTAL_CHECK_URL="http://connectivitycheck.gstatic.com/generate_204"
 
 if [ -f "$SECRETS" ]; then
 	echo "   using device profile from secrets.local"
@@ -85,6 +86,8 @@ KS_CHAIN="$KS_CHAIN"
 LIFELINE_IFACE="$LIFELINE_IFACE"
 TS_IFACE="$TS_IFACE"
 LAB_WG_IFACE="$LAB_WG_IFACE"
+LAN_RULE_SECTION="$LAN_RULE_SECTION"
+PORTAL_CHECK_URL="$PORTAL_CHECK_URL"
 EOF
 echo "   wrote /etc/nomadwrt/panel.conf"
 

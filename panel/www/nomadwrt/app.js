@@ -7,6 +7,7 @@
 
   var local = null;            // pending risky change { token, deadline(ms), action }
   var panicArmed = false, panicTimer = null;
+  var lastPortalCheck = 0;
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -102,6 +103,20 @@
     // SSIDs
     setText("val-ssid24", dash(st.ssid24));
     setText("val-ssid5", dash(st.ssid5));
+
+    // DNS encrypted + uplink MAC + VPN endpoint
+    var enc = st.dns_enc || "off";
+    badge("badge-dnsenc", enc === "off" ? "warn" : "ok", enc === "off" ? "plaintext" : enc.toUpperCase());
+    setText("val-mac", dash(st.uplink_mac));
+    setText("val-vpnep", dash(st.vpn_endpoint));
+
+    // Portal mode banner (public-network / unprotected)
+    if (st.portal_mode === "on") {
+      $("portal-banner").classList.remove("hidden");
+      if (Date.now() - lastPortalCheck > 12000) { lastPortalCheck = Date.now(); checkPortal(); }
+    } else {
+      $("portal-banner").classList.add("hidden");
+    }
 
     setText("devline", new Date().toLocaleTimeString());
 
@@ -226,6 +241,52 @@
     }).catch(function () { b.disabled = false; b.textContent = "Cut all uplinks"; setStatus("panic failed"); });
   }
 
+  /* ---- captive portal / public network ---- */
+  function connectPublic() {
+    setStatus("entering portal mode (unprotected)…");
+    setText("portal-status", "opening direct access so you can reach the login page…");
+    api("portal", "POST", { state: "on" }).then(function () {
+      refresh(); scan(); lastPortalCheck = Date.now(); checkPortal();
+    }).catch(function () { setStatus("portal mode failed"); });
+  }
+  function secure() {
+    setStatus("securing (VPN + kill switch)…");
+    api("portal", "POST", { state: "off" }).then(function () {
+      setText("portal-status", " "); refresh();
+    }).catch(function () { setStatus("secure failed"); });
+  }
+  function checkPortal() {
+    api("portal_check").then(function (r) {
+      var s = r && r.state, msg, bs;
+      if (s === "online") { msg = "Online — no portal. Press “Secure now”."; bs = "online"; }
+      else if (s === "portal") { msg = "Captive portal detected — " + (r.url ? ("open " + r.url) : "open any http page") + " on a device connected to this router."; bs = "portal detected"; }
+      else if (s === "offline") { msg = "No uplink yet — join a network from the list below."; bs = "offline"; }
+      else { msg = "portal check unavailable"; bs = "unknown"; }
+      setText("portal-status", msg); setText("portal-banner-state", bs);
+    }).catch(function () { setText("portal-status", "portal check failed"); });
+  }
+
+  function macRotate() {
+    var b = $("btn-macrotate"); b.disabled = true;
+    setStatus("rotating uplink MAC…");
+    api("mac_rotate", "POST", {}).then(function (res) {
+      b.disabled = false;
+      if (res && res.ok) {
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "MAC rotate" };
+        showBanner(local.action); tick(); refresh();
+      } else { setStatus("MAC rotate failed: " + ((res && res.error) || "unknown")); }
+    }).catch(function () { b.disabled = false; setStatus("MAC rotate failed"); });
+  }
+
+  function vpnReconnect() {
+    var b = $("btn-vpnrecon"); b.disabled = true; b.textContent = "…";
+    setStatus("reconnecting VPN…");
+    api("vpn_reconnect", "POST", {}).then(function () {
+      b.disabled = false; b.textContent = "Reconnect"; setStatus("VPN reconnect requested"); setTimeout(refresh, 2500);
+    }).catch(function () { b.disabled = false; b.textContent = "Reconnect"; setStatus("reconnect failed"); });
+  }
+
   /* ---- wifi scan / join ---- */
   function scan() {
     var btn = $("btn-scan"); btn.disabled = true; btn.textContent = "Scanning…";
@@ -293,6 +354,10 @@
     $("btn-dnstest").addEventListener("click", dnstest);
     $("btn-kstest").addEventListener("click", kstest);
     $("btn-panic").addEventListener("click", panic);
+    $("btn-pubnet").addEventListener("click", connectPublic);
+    $("btn-secure").addEventListener("click", secure);
+    $("btn-macrotate").addEventListener("click", macRotate);
+    $("btn-vpnrecon").addEventListener("click", vpnReconnect);
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 

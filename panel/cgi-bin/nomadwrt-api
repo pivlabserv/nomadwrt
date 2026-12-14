@@ -147,6 +147,31 @@ case "$ACTION" in
 		[ "$r" = ok ] && send 200 '{"ok":true,"panic":true}' || err 500 "panic failed"
 		;;
 
+	portal_check)
+		send 200 "$(portal_check)"
+		;;
+
+	portal)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		stt="$(body_get state)"; [ -n "$stt" ] || stt="$(qs_get state)"
+		case "$stt" in on|off) : ;; *) err 400 "bad state" ;; esac
+		r="$(portal_mode "$stt")"
+		[ "$r" = ok ] && send 200 "{\"ok\":true,\"portal_mode\":\"$stt\"}" || err 500 "portal mode failed"
+		;;
+
+	mac_rotate)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		tok="$(mac_randomize)"
+		[ -n "$tok" ] || err 500 "mac rotate failed"
+		send 200 "{\"ok\":true,\"token\":\"$tok\",\"timeout\":$ROLLBACK_TIMEOUT}"
+		;;
+
+	vpn_reconnect)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		r="$(vpn_reconnect)"
+		[ "$r" = ok ] && send 200 '{"ok":true,"reconnect":true}' || err 500 "reconnect failed"
+		;;
+
 	*)
 		err 400 "unknown action"
 		;;

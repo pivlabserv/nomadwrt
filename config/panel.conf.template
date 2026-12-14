@@ -51,3 +51,8 @@ DNSLEAK_HOST="o-o.myaddr.l.google.com"
 LIFELINE_IFACE="wt0"         # NetBird (out-of-band lifeline)
 TS_IFACE="tailscale0"        # Tailscale (out-of-band lifeline)
 LAB_WG_IFACE="wg_lab"        # WireGuard direct P2P to the lab (authorized testing)
+
+# captive-portal / public-network flow (hotel / airport / cafe)
+LAN_RULE_SECTION="rule_lan100"   # the ip rule that forces LAN clients into the VPN table;
+                                 # portal mode temporarily disables it to pass the login page
+PORTAL_CHECK_URL="http://connectivitycheck.gstatic.com/generate_204"

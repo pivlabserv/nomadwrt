@@ -29,6 +29,8 @@ DNSLEAK_HOST="${DNSLEAK_HOST:-o-o.myaddr.l.google.com}"
 LIFELINE_IFACE="${LIFELINE_IFACE:-wt0}"
 TS_IFACE="${TS_IFACE:-tailscale0}"
 LAB_WG_IFACE="${LAB_WG_IFACE:-wg_lab}"
+LAN_RULE_SECTION="${LAN_RULE_SECTION:-rule_lan100}"
+PORTAL_CHECK_URL="${PORTAL_CHECK_URL:-http://connectivitycheck.gstatic.com/generate_204}"
 
 STATE="${PW_STATE:-/tmp/nomadwrt}"
 RB_DIR="$STATE/rollback"
@@ -368,6 +370,102 @@ panic() {
 	echo "ok"
 }
 
+# ---------------------------------------------------------------------------
+# CAPTIVE PORTAL  (public Wi-Fi: hotel / airport / cafe)
+# ---------------------------------------------------------------------------
+portal_check() {
+	# JSON {state: online|portal|offline|unknown, url}. Probes the uplink directly.
+	local dev out code loc
+	dev="$(active_uplink_dev)"
+	[ -z "$dev" ] && { echo '{"state":"offline","url":""}'; return; }
+	command -v curl >/dev/null 2>&1 || { echo '{"state":"unknown","url":""}'; return; }
+	out="$(curl -4 -s -o /dev/null -m 6 --interface "$dev" -w '%{http_code}|%{redirect_url}' "$PORTAL_CHECK_URL" 2>/dev/null)"
+	code="${out%%|*}"; loc="${out#*|}"
+	case "$code" in
+		204)                     echo '{"state":"online","url":""}' ;;
+		301|302|303|307|308|200) printf '{"state":"portal","url":"%s"}' "$(jstr "$loc")" ;;
+		000|'')                  echo '{"state":"offline","url":""}' ;;
+		*)                       printf '{"state":"portal","url":"%s"}' "$(jstr "$loc")" ;;
+	esac
+}
+
+portal_mode_state() {
+	[ "$(uci -q get network.$LAN_RULE_SECTION.disabled)" = 1 ] && echo on || echo off
+}
+
+portal_mode() {
+	# $1 on|off. on = relax fail-closed protection so a client can pass the portal
+	# (traffic is NOT protected); off = restore VPN + killswitch.
+	case "$1" in
+		on)
+			uci -q delete firewall.nomadwrt_portal
+			uci set firewall.nomadwrt_portal='forwarding'
+			uci set firewall.nomadwrt_portal.src='lan'
+			uci set firewall.nomadwrt_portal.dest='wan'
+			uci set "network.$LAN_RULE_SECTION.disabled=1"
+			uci commit firewall; uci commit network
+			/etc/init.d/network reload >/dev/null 2>&1
+			/etc/init.d/firewall reload >/dev/null 2>&1
+			nft flush chain inet fw4 "$KS_CHAIN" 2>/dev/null
+			log "PORTAL MODE ON (protection relaxed)"
+			echo ok ;;
+		off)
+			uci -q delete firewall.nomadwrt_portal
+			uci -q delete "network.$LAN_RULE_SECTION.disabled"
+			uci commit firewall; uci commit network
+			/etc/init.d/network reload >/dev/null 2>&1
+			/etc/init.d/firewall reload >/dev/null 2>&1
+			ifup "$VPN_IFACE" >/dev/null 2>&1
+			log "PORTAL MODE OFF (fail-closed restored)"
+			echo ok ;;
+		*) echo bad; return 2 ;;
+	esac
+}
+
+# ---------------------------------------------------------------------------
+# ENCRYPTED DNS / MAC / VPN control
+# ---------------------------------------------------------------------------
+dns_encrypted() {
+	# dot|doh|dnscrypt|off  (best-effort service detection)
+	if   pgrep -f 'https-dns-proxy' >/dev/null 2>&1; then echo doh
+	elif pgrep -f 'stubby'          >/dev/null 2>&1; then echo dot
+	elif pgrep -f 'dnscrypt-proxy'  >/dev/null 2>&1; then echo dnscrypt
+	else echo off; fi
+}
+
+uplink_mac() {
+	local dev; dev="$(active_uplink_dev)"
+	[ -n "$dev" ] && cat "/sys/class/net/$dev/address" 2>/dev/null
+}
+
+mac_randomize() {
+	# set a random locally-administered unicast MAC on the uplink STA; reconnect.
+	# first octet 02 = locally-administered + unicast; portable (tr/sed, no hexdump).
+	local sec="$STA_WIFI_SECTION" tok rnd mac
+	rnd="$(tr -dc 'a-f0-9' < /dev/urandom 2>/dev/null | head -c10)"
+	[ "${#rnd}" -eq 10 ] || { echo ""; return 1; }
+	mac="02:$(echo "$rnd" | sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)/\1:\2:\3:\4:\5/')"
+	snapshot_make; tok="$(gen_token)"
+	uci set "wireless.$sec.macaddr=$mac"
+	uci commit wireless
+	if command -v wifi >/dev/null 2>&1; then wifi reload >/dev/null 2>&1; else /etc/init.d/network reload >/dev/null 2>&1; fi
+	rollback_arm "$tok" "mac-rotate:$mac"
+	echo "$tok"
+}
+
+vpn_endpoint() {
+	command -v wg >/dev/null 2>&1 || return
+	wg show "$VPN_IFACE" endpoints 2>/dev/null | awk '{print $2}' | head -n1
+}
+
+vpn_reconnect() {
+	ifdown "$VPN_IFACE" >/dev/null 2>&1
+	sleep 1
+	ifup "$VPN_IFACE" >/dev/null 2>&1
+	log "vpn reconnect"
+	echo ok
+}
+
 status_json() {
 	local up updev vpn_state vpn_age tor_state tor_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
 	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"
@@ -395,6 +493,8 @@ status_json() {
 	printf '"netbird":"%s","netbird_ip":"%s",' "$nb_state" "$(jstr "$nb_ip")"
 	printf '"tailscale":"%s","tailscale_ip":"%s",' "$ts_state" "$(jstr "$ts_ip")"
 	printf '"lab":"%s","lab_ip":"%s",' "$lab_state" "$(jstr "$lab_ip")"
+	printf '"portal_mode":"%s","dns_enc":"%s",' "$(portal_mode_state)" "$(dns_encrypted)"
+	printf '"uplink_mac":"%s","vpn_endpoint":"%s",' "$(jstr "$(uplink_mac)")" "$(jstr "$(vpn_endpoint)")"
 	printf '"ssid24":"%s","ssid5":"%s",' "$(jstr "$(ap_ssid "$AP_IFACE_24")")" "$(jstr "$(ap_ssid "$AP_IFACE_5")")"
 	printf '"timeout":%s,' "$ROLLBACK_TIMEOUT"
 	printf '"pending":%s' "$pend"
