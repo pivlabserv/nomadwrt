@@ -47,5 +47,7 @@ KS_CHAIN="pw_killswitch_fwd"
 IPCHECK_URL="https://ipinfo.io/json"
 DNSLEAK_HOST="o-o.myaddr.l.google.com"
 
-# out-of-band lifeline interface (NetBird / mesh) for the Lifeline tile
-LIFELINE_IFACE="wt0"
+# overlay / mesh / P2P interfaces for the "Mesh & P2P" section
+LIFELINE_IFACE="wt0"         # NetBird (out-of-band lifeline)
+TS_IFACE="tailscale0"        # Tailscale (out-of-band lifeline)
+LAB_WG_IFACE="wg_lab"        # WireGuard direct P2P to the lab (authorized testing)

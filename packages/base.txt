@@ -25,6 +25,11 @@ curl
 nftables
 firewall4
 
+# out-of-band lifeline + direct P2P to the lab (shown in the Mesh & P2P section)
+tailscale
+# NetBird is vendor-specific (see note below); wireguard-tools above also
+# covers the direct WireGuard P2P link to the lab.
+
 # --- not pinned here (operator / vendor specific) --------------------------
 # NetBird lifeline (out-of-band mesh access): install the vendor package,
 #   then:  netbird up --management-url <url> --setup-key <key>

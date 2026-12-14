@@ -16,6 +16,11 @@
     e.className = "badge" + (cls ? " " + cls : "");
     e.textContent = text;
   }
+  function renderLink(id, state, ip) {
+    var up = state === "up";
+    badge("val-" + id, up ? "ok" : "bad", up ? "up" : "down");
+    setText("sub-" + id, up ? (ip || "") : "");
+  }
   function setStatus(t) { setText("status-line", t); }
 
   function api(action, method, body) {
@@ -86,10 +91,10 @@
     // Kill switch
     badge("val-ks", st.ks_active ? "ok" : "bad", st.ks_active ? "active" : "inactive");
 
-    // Lifeline (NetBird)
-    var ll = st.lifeline || "down";
-    badge("val-lifeline", ll === "up" ? "ok" : "bad", ll === "up" ? "up" : "down");
-    setText("sub-lifeline", ll === "up" ? (st.lifeline_ip || "") : "");
+    // Mesh & P2P links
+    renderLink("netbird", st.netbird, st.netbird_ip);
+    renderLink("tailscale", st.tailscale, st.tailscale_ip);
+    renderLink("lab", st.lab, st.lab_ip);
 
     // Clients on the LAN
     setText("val-clients", (st.clients !== undefined && st.clients !== null) ? st.clients : "—");

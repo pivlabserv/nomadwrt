@@ -27,6 +27,8 @@ KS_CHAIN="${KS_CHAIN:-pw_killswitch_fwd}"
 IPCHECK_URL="${IPCHECK_URL:-https://ipinfo.io/json}"
 DNSLEAK_HOST="${DNSLEAK_HOST:-o-o.myaddr.l.google.com}"
 LIFELINE_IFACE="${LIFELINE_IFACE:-wt0}"
+TS_IFACE="${TS_IFACE:-tailscale0}"
+LAB_WG_IFACE="${LAB_WG_IFACE:-wg_lab}"
 
 STATE="${PW_STATE:-/tmp/nomadwrt}"
 RB_DIR="$STATE/rollback"
@@ -346,8 +348,9 @@ uplink_signal() {
 
 client_count() { if [ -f /tmp/dhcp.leases ]; then wc -l < /tmp/dhcp.leases | tr -d ' '; else echo 0; fi; }
 
-lifeline_status() {
-	local ip; ip="$(dev_ipv4 "$LIFELINE_IFACE")"
+link_status() {
+	# $1 = iface -> "up <ip>" or "down"  (overlay / mesh / P2P reachability)
+	local ip; ip="$(dev_ipv4 "$1")"
 	if [ -n "$ip" ]; then echo "up $ip"; else echo "down"; fi
 }
 
@@ -366,11 +369,13 @@ panic() {
 }
 
 status_json() {
-	local up updev vpn_state vpn_age tor_state tor_ready ll_state ll_ip pend p_action p_remain p_dl p_tok
+	local up updev vpn_state vpn_age tor_state tor_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
 	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"
 	set -- $(vpn_status);      vpn_state="$1"; vpn_age="$2"
 	set -- $(cebulka_status);  tor_state="$1"; tor_ready="$2"
-	set -- $(lifeline_status); ll_state="$1"; ll_ip="$2"
+	set -- $(link_status "$LIFELINE_IFACE"); nb_state="$1"; nb_ip="$2"
+	set -- $(link_status "$TS_IFACE");        ts_state="$1"; ts_ip="$2"
+	set -- $(link_status "$LAB_WG_IFACE");     lab_state="$1"; lab_ip="$2"
 	pend=false; p_action=""; p_remain=-1; p_dl=""; p_tok=""
 	if [ -f "$PENDING" ]; then
 		pend=true
@@ -387,7 +392,9 @@ status_json() {
 	printf '"dns":"%s","dns_locked":%s,' "$(jstr "$(dns_upstream)")" "$(dns_locked)"
 	printf '"ks_active":%s,' "$(ks_active)"
 	printf '"signal":"%s","clients":%s,' "$(jstr "$(uplink_signal)")" "$(client_count)"
-	printf '"lifeline":"%s","lifeline_ip":"%s",' "$ll_state" "$(jstr "$ll_ip")"
+	printf '"netbird":"%s","netbird_ip":"%s",' "$nb_state" "$(jstr "$nb_ip")"
+	printf '"tailscale":"%s","tailscale_ip":"%s",' "$ts_state" "$(jstr "$ts_ip")"
+	printf '"lab":"%s","lab_ip":"%s",' "$lab_state" "$(jstr "$lab_ip")"
 	printf '"ssid24":"%s","ssid5":"%s",' "$(jstr "$(ap_ssid "$AP_IFACE_24")")" "$(jstr "$(ap_ssid "$AP_IFACE_5")")"
 	printf '"timeout":%s,' "$ROLLBACK_TIMEOUT"
 	printf '"pending":%s' "$pend"

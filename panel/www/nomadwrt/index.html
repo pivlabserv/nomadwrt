@@ -79,11 +79,6 @@
         <div class="row-v"><span id="val-ks" class="badge"></span><div id="sub-ks" class="muted small"></div></div>
         <button id="btn-kstest" class="btn small">Test</button>
       </div>
-      <div class="row">
-        <div class="row-k">Lifeline</div>
-        <div class="row-v"><span id="val-lifeline" class="badge"></span> <span id="sub-lifeline" class="muted small mono"></span></div>
-        <span></span>
-      </div>
     </div>
   </section>
 
@@ -102,6 +97,29 @@
         <span></span>
       </div>
     </div>
+  </section>
+
+  <!-- mesh & P2P overlays -->
+  <section class="block">
+    <h2>Mesh &amp; P2P links</h2>
+    <div class="rows">
+      <div class="row">
+        <div class="row-k">NetBird</div>
+        <div class="row-v"><span id="val-netbird" class="badge"></span> <span id="sub-netbird" class="muted small mono"></span></div>
+        <span></span>
+      </div>
+      <div class="row">
+        <div class="row-k">Tailscale</div>
+        <div class="row-v"><span id="val-tailscale" class="badge"></span> <span id="sub-tailscale" class="muted small mono"></span></div>
+        <span></span>
+      </div>
+      <div class="row">
+        <div class="row-k">Lab (WG)</div>
+        <div class="row-v"><span id="val-lab" class="badge"></span> <span id="sub-lab" class="muted small mono"></span></div>
+        <span></span>
+      </div>
+    </div>
+    <p class="hint">NetBird / Tailscale = out-of-band lifeline. Lab (WireGuard) = direct P2P to your lab &mdash; authorized testing only.</p>
   </section>
 
   <!-- uplink switch -->
