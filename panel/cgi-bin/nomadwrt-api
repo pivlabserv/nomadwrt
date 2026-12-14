@@ -117,16 +117,28 @@ case "$ACTION" in
 		send 200 '{"ok":true,"reverted":true}'
 		;;
 
-	cebulka)
+	tor)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
 		stt="$(body_get state)"; [ -n "$stt" ] || stt="$(qs_get state)"
 		case "$stt" in on|off) : ;; *) err 400 "bad state" ;; esac
 		new="$(cebulka_set "$stt")"
 		case "$new" in
-			absent) err 409 "cebulka not available" ;;
-			bad|'') err 500 "cebulka toggle failed" ;;
-			*) send 200 "{\"ok\":true,\"cebulka\":\"$new\"}" ;;
+			absent) err 409 "tor not available" ;;
+			bad|'') err 500 "tor toggle failed" ;;
+			*) send 200 "{\"ok\":true,\"tor\":\"$new\"}" ;;
 		esac
+		;;
+
+	ipcheck)
+		send 200 "$(exit_ip_json)"
+		;;
+
+	dns_test)
+		send 200 "$(dns_test_json)"
+		;;
+
+	ks_test)
+		send 200 "$(ks_test_json)"
 		;;
 
 	*)

@@ -20,6 +20,12 @@ STA_WIFI_SECTION="${STA_WIFI_SECTION:-wifinet_sta}"
 VPN_IFACE="${VPN_IFACE:-wgvpn}"
 CEBULKA_CMD="${CEBULKA_CMD:-cebulka}"
 ROLLBACK_TIMEOUT="${ROLLBACK_TIMEOUT:-90}"
+VPN_DNS="${VPN_DNS:-}"
+AP_IFACE_24="${AP_IFACE_24:-}"
+AP_IFACE_5="${AP_IFACE_5:-}"
+KS_CHAIN="${KS_CHAIN:-pw_killswitch_fwd}"
+IPCHECK_URL="${IPCHECK_URL:-https://ipinfo.io/json}"
+DNSLEAK_HOST="${DNSLEAK_HOST:-o-o.myaddr.l.google.com}"
 
 STATE="${PW_STATE:-/tmp/nomadwrt}"
 RB_DIR="$STATE/rollback"
@@ -262,11 +268,74 @@ cebulka_set() {
 	cebulka_status | awk '{print $1}'
 }
 
+# ---------------------------------------------------------------------------
+# NETWORK DETAILS  (fast; read live config/state)
+# ---------------------------------------------------------------------------
+dev_ipv4() { ip -4 -o addr show dev "$1" scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1; }
+
+ipv6_status() {
+	local v; v="$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null)"
+	[ "$v" = 1 ] && echo off || echo on
+}
+
+ap_ssid() { [ -n "$1" ] && uci -q get "wireless.$1.ssid"; }
+
+dns_upstream() { uci -q get dhcp.@dnsmasq[0].server | tr ' ' ','; }
+
+dns_locked() {
+	local nr srv
+	nr="$(uci -q get dhcp.@dnsmasq[0].noresolv)"
+	srv="$(uci -q get dhcp.@dnsmasq[0].server)"
+	if [ "$nr" = 1 ] && [ -n "$VPN_DNS" ] && echo " $srv " | grep -q " $VPN_DNS "; then echo true; else echo false; fi
+}
+
+ks_active() {
+	# fail-closed killswitch present? blackhole default in table 100 + nft drop chain
+	local bh nf
+	bh=$(ip route show table 100 2>/dev/null | grep -c blackhole)
+	nf=$(nft list chain inet fw4 "$KS_CHAIN" 2>/dev/null | grep -c drop)
+	if [ "${bh:-0}" -ge 1 ] && [ "${nf:-0}" -ge 1 ]; then echo true; else echo false; fi
+}
+
+# ---------------------------------------------------------------------------
+# ON-DEMAND TESTS  (need internet; run on the router, not in the Windows demo)
+# ---------------------------------------------------------------------------
+exit_ip_json() {
+	# public exit IP as seen through the VPN tunnel
+	local out ip cc org
+	command -v curl >/dev/null 2>&1 || { echo '{"error":"curl missing"}'; return; }
+	out="$(curl -4 -s --max-time 8 --interface "$VPN_IFACE" "$IPCHECK_URL" 2>/dev/null)"
+	ip="$(echo "$out"  | sed -n 's/.*"ip"[^"]*"\([^"]*\)".*/\1/p'      | head -n1)"
+	cc="$(echo "$out"  | sed -n 's/.*"country"[^"]*"\([^"]*\)".*/\1/p' | head -n1)"
+	org="$(echo "$out" | sed -n 's/.*"org"[^"]*"\([^"]*\)".*/\1/p'     | head -n1)"
+	[ -z "$ip" ] && { echo '{"error":"no answer (VPN down?)"}'; return; }
+	printf '{"ip":"%s","country":"%s","org":"%s"}' "$(jstr "$ip")" "$(jstr "$cc")" "$(jstr "$org")"
+}
+
+dns_test_json() {
+	# DNS-leak probe: the egress resolver IP as reported by a resolver-echo record
+	local ip raw
+	raw="$(nslookup -type=txt "$DNSLEAK_HOST" 2>/dev/null)"
+	ip="$(echo "$raw" | sed -n 's/.*"\([0-9a-fA-F:.]\{4,\}\)".*/\1/p' | head -n1)"
+	printf '{"resolver":"%s","locked":%s,"upstream":"%s"}' "$(jstr "$ip")" "$(dns_locked)" "$(jstr "$(dns_upstream)")"
+}
+
+ks_test_json() {
+	# non-disruptive fail-closed verification (config assertions)
+	local bh vpnrt nf pass
+	bh=$(ip route show table 100 2>/dev/null | grep -c blackhole)
+	vpnrt=$(ip route show table 100 2>/dev/null | grep -c "$VPN_IFACE")
+	nf=$(nft list chain inet fw4 "$KS_CHAIN" 2>/dev/null | grep -c drop)
+	if [ "${bh:-0}" -ge 1 ] && [ "${nf:-0}" -ge 1 ] && [ "${vpnrt:-0}" -ge 1 ]; then pass=true; else pass=false; fi
+	printf '{"pass":%s,"blackhole":%s,"vpn_route":%s,"nft_drop":%s,"dns_locked":%s}' \
+		"$pass" "${bh:-0}" "${vpnrt:-0}" "${nf:-0}" "$(dns_locked)"
+}
+
 status_json() {
-	local up vpn_state vpn_age ceb_state ceb_ready pend p_action p_remain p_dl p_tok
-	up="$(active_uplink_key)"
+	local up updev vpn_state vpn_age tor_state tor_ready pend p_action p_remain p_dl p_tok
+	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"
 	set -- $(vpn_status);     vpn_state="$1"; vpn_age="$2"
-	set -- $(cebulka_status); ceb_state="$1"; ceb_ready="$2"
+	set -- $(cebulka_status); tor_state="$1"; tor_ready="$2"
 	pend=false; p_action=""; p_remain=-1; p_dl=""; p_tok=""
 	if [ -f "$PENDING" ]; then
 		pend=true
@@ -274,10 +343,15 @@ status_json() {
 		if [ -n "$p_dl" ]; then p_remain=$(( p_dl - $(now) )); [ "$p_remain" -lt 0 ] && p_remain=0; fi
 	fi
 	printf '{'
-	printf '"uplink":"%s",' "$up"
-	printf '"uplink_dev":"%s",' "$(jstr "$(active_uplink_dev)")"
+	printf '"uplink":"%s","uplink_dev":"%s",' "$up" "$(jstr "$updev")"
+	printf '"ip_wifi":"%s","ip_eth":"%s","ip_lte":"%s",' \
+		"$(jstr "$(dev_ipv4 "$DEV_WIFI")")" "$(jstr "$(dev_ipv4 "$DEV_ETH")")" "$(jstr "$(dev_ipv4 "$DEV_LTE")")"
 	printf '"vpn":"%s","vpn_age":%s,' "$vpn_state" "${vpn_age:--1}"
-	printf '"cebulka":"%s","cebulka_ready":"%s",' "$ceb_state" "$ceb_ready"
+	printf '"tor":"%s","tor_ready":"%s",' "$tor_state" "$tor_ready"
+	printf '"ipv6":"%s",' "$(ipv6_status)"
+	printf '"dns":"%s","dns_locked":%s,' "$(jstr "$(dns_upstream)")" "$(dns_locked)"
+	printf '"ks_active":%s,' "$(ks_active)"
+	printf '"ssid24":"%s","ssid5":"%s",' "$(jstr "$(ap_ssid "$AP_IFACE_24")")" "$(jstr "$(ap_ssid "$AP_IFACE_5")")"
 	printf '"timeout":%s,' "$ROLLBACK_TIMEOUT"
 	printf '"pending":%s' "$pend"
 	if [ "$pend" = true ]; then

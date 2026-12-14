@@ -19,7 +19,7 @@
   <section id="banner" class="banner hidden" aria-live="assertive">
     <div class="banner-head">
       <span class="dot amber"></span>
-      <strong>Change applied — are you still connected?</strong>
+      <strong>Change applied &mdash; are you still connected?</strong>
     </div>
     <p id="banner-msg">If you can read this, confirm within the countdown or it reverts automatically.</p>
     <div class="countbar"><div id="countfill" class="countfill"></div></div>
@@ -32,21 +32,65 @@
 
   <!-- status tiles -->
   <section class="tiles">
-    <div class="tile" id="tile-uplink">
+    <div class="tile">
       <div class="tile-label">Uplink</div>
-      <div class="tile-value"><span class="dot" id="dot-uplink"></span><span id="val-uplink">…</span></div>
+      <div class="tile-value"><span class="dot" id="dot-uplink"></span><span id="val-uplink">&hellip;</span></div>
       <div class="tile-sub" id="sub-uplink">&nbsp;</div>
     </div>
-    <div class="tile" id="tile-vpn">
+    <div class="tile">
       <div class="tile-label">VPN</div>
-      <div class="tile-value"><span class="dot" id="dot-vpn"></span><span id="val-vpn">…</span></div>
+      <div class="tile-value"><span class="dot" id="dot-vpn"></span><span id="val-vpn">&hellip;</span></div>
       <div class="tile-sub" id="sub-vpn">&nbsp;</div>
     </div>
-    <div class="tile" id="tile-cebulka">
-      <div class="tile-label">Cebulka</div>
-      <div class="tile-value"><span class="dot" id="dot-cebulka"></span><span id="val-cebulka">…</span></div>
-      <div class="tile-sub" id="sub-cebulka">&nbsp;</div>
-      <button id="ceb-toggle" class="switch hidden" role="switch" aria-checked="false" aria-label="Toggle cebulka"><span class="knob"></span></button>
+    <div class="tile">
+      <div class="tile-label">TOR</div>
+      <div class="tile-value"><span class="dot" id="dot-tor"></span><span id="val-tor">&hellip;</span></div>
+      <div class="tile-sub" id="sub-tor">&nbsp;</div>
+      <button id="tor-toggle" class="switch hidden" role="switch" aria-checked="false" aria-label="Toggle TOR"><span class="knob"></span></button>
+    </div>
+  </section>
+
+  <!-- security & network -->
+  <section class="block">
+    <h2>Security &amp; network</h2>
+    <div class="rows">
+      <div class="row">
+        <div class="row-k">Exit IP</div>
+        <div class="row-v"><span id="val-exitip" class="mono">not checked</span> <span id="sub-exitip" class="muted small"></span></div>
+        <button id="btn-ipcheck" class="btn small">Check</button>
+      </div>
+      <div class="row">
+        <div class="row-k">DNS</div>
+        <div class="row-v"><span id="val-dns" class="mono">&hellip;</span> <span id="badge-dns" class="badge"></span><div id="sub-dns" class="muted small"></div></div>
+        <button id="btn-dnstest" class="btn small">Leak test</button>
+      </div>
+      <div class="row">
+        <div class="row-k">IPv6</div>
+        <div class="row-v"><span id="val-ipv6">&hellip;</span> <span id="badge-ipv6" class="badge"></span></div>
+        <span></span>
+      </div>
+      <div class="row">
+        <div class="row-k">Kill switch</div>
+        <div class="row-v"><span id="val-ks" class="badge"></span><div id="sub-ks" class="muted small"></div></div>
+        <button id="btn-kstest" class="btn small">Test</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- access point -->
+  <section class="block">
+    <h2>Access point (your Wi-Fi)</h2>
+    <div class="rows">
+      <div class="row">
+        <div class="row-k">2.4 GHz</div>
+        <div class="row-v"><span id="val-ssid24" class="mono">&hellip;</span></div>
+        <span></span>
+      </div>
+      <div class="row">
+        <div class="row-k">5 GHz</div>
+        <div class="row-v"><span id="val-ssid5" class="mono">&hellip;</span></div>
+        <span></span>
+      </div>
     </div>
   </section>
 
@@ -54,11 +98,20 @@
   <section class="block">
     <h2>Switch uplink</h2>
     <div class="uplinks">
-      <button class="big" data-mode="wifi"><span class="ic">📶</span>Wi-Fi</button>
-      <button class="big" data-mode="eth"><span class="ic">🔌</span>Ethernet</button>
-      <button class="big" data-mode="lte"><span class="ic">📡</span>LTE</button>
+      <button class="big" data-mode="wifi">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2.5 8.5a15 15 0 0 1 19 0"/><path d="M5.5 12a10.5 10.5 0 0 1 13 0"/><path d="M8.5 15.3a6 6 0 0 1 7 0"/><circle cx="12" cy="18.7" r="1.1" fill="currentColor" stroke="none"/></svg>
+        <span class="big-name">Wi-Fi</span><span class="big-ip mono" id="ip-wifi">&nbsp;</span>
+      </button>
+      <button class="big" data-mode="eth">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M8.5 8V5M15.5 8V5M9 16h6"/><path d="M8 12v1.5M12 12v1.5M16 12v1.5"/></svg>
+        <span class="big-name">Ethernet</span><span class="big-ip mono" id="ip-eth">&nbsp;</span>
+      </button>
+      <button class="big" data-mode="lte">
+        <svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="3" y="14" width="3" height="6" rx="1"/><rect x="8.5" y="10" width="3" height="10" rx="1"/><rect x="14" y="6" width="3" height="14" rx="1"/><rect x="19.5" y="3" width="3" height="17" rx="1" opacity=".35"/></svg>
+        <span class="big-name">LTE</span><span class="big-ip mono" id="ip-lte">&nbsp;</span>
+      </button>
     </div>
-    <p class="hint">Picking an uplink that has no connectivity will auto-revert after the countdown.</p>
+    <p class="hint">Picking an uplink with no connectivity auto-reverts after the countdown.</p>
   </section>
 
   <!-- wifi scan / join -->
@@ -67,7 +120,7 @@
       <h2>Join a Wi-Fi network</h2>
       <button id="btn-scan" class="btn small">Scan</button>
     </div>
-    <ul id="scanlist" class="scanlist"><li class="muted">Press “Scan” to list nearby networks.</li></ul>
+    <ul id="scanlist" class="scanlist"><li class="muted">Press &ldquo;Scan&rdquo; to list nearby networks.</li></ul>
 
     <form id="joinform" class="joinform hidden" autocomplete="off">
       <div class="joinrow">
@@ -86,8 +139,8 @@
   </section>
 
   <footer class="foot">
-    <span id="status-line" class="muted">connecting…</span>
-    <span class="muted">LAN-only · authorized use only</span>
+    <span id="status-line" class="muted">connecting&hellip;</span>
+    <span class="muted">LAN-only &middot; authorized use only</span>
   </footer>
 
 </main>

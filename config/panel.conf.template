@@ -32,3 +32,17 @@ PANEL_PORT="8080"
 
 # Seconds before an unconfirmed risky change is auto-reverted
 ROLLBACK_TIMEOUT="90"
+
+# VPN DNS (for the DNS-lock / leak indicator). Match your [Interface] DNS.
+VPN_DNS="10.2.0.1"
+
+# uci wifi-iface section names of your AP radios (for the SSID display)
+AP_IFACE_24=""      # 2.4 GHz AP section (e.g. default_radio0)
+AP_IFACE_5=""       # 5 GHz AP section  (e.g. default_radio1)
+
+# nftables chain name of your fail-closed killswitch (for the kill-switch tile)
+KS_CHAIN="pw_killswitch_fwd"
+
+# endpoints for the on-demand tests (exit IP + DNS-leak probe)
+IPCHECK_URL="https://ipinfo.io/json"
+DNSLEAK_HOST="o-o.myaddr.l.google.com"

@@ -105,6 +105,27 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 
 @media (max-width:420px){
   .tiles{grid-template-columns:1fr 1fr}
-  .tile-cebulka{grid-column:span 2}
   .big{padding:18px 6px;font-size:15px}
+  .row{grid-template-columns:70px 1fr auto;gap:8px}
 }
+
+/* --- v2: SVG icons, info rows, badges --- */
+.big .ic{width:28px;height:28px;display:block}
+.big-name{font-weight:600}
+.big-ip{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:13px}
+.mono{font-variant-numeric:tabular-nums}
+.small{font-size:11px}
+
+.rows{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:10px;
+  padding:11px 2px;border-top:1px solid var(--line)}
+.row:first-child{border-top:none}
+.row-k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.row-v{min-width:0;font-size:14px;word-break:break-word}
+.row-v .mono{font-size:13px}
+
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted);vertical-align:middle}
+.badge.ok{color:#8ef0a6;border-color:rgba(46,160,67,.5);background:rgba(46,160,67,.12)}
+.badge.bad{color:#ffb4ae;border-color:rgba(248,81,73,.55);background:rgba(248,81,73,.12)}
+.badge.warn{color:#f0d58a;border-color:rgba(210,153,34,.5);background:rgba(210,153,34,.12)}

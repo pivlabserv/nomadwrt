@@ -5,11 +5,17 @@
   var POLL_MS = 3000;
   var UPMAP = { wifi: "Wi-Fi", eth: "Ethernet", lte: "LTE", none: "none" };
 
-  // local view of a pending risky change (survives brief loss of the panel)
-  var local = null;            // { token, deadline(ms), action }
-  var lastServerPending = false;
+  var local = null;            // pending risky change { token, deadline(ms), action }
 
   var $ = function (id) { return document.getElementById(id); };
+  function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
+  function setDot(id, cls) { var e = $(id); if (e) e.className = "dot" + (cls ? " " + cls : ""); }
+  function badge(id, cls, text) {
+    var e = $(id); if (!e) return;
+    e.className = "badge" + (cls ? " " + cls : "");
+    e.textContent = text;
+  }
+  function setStatus(t) { setText("status-line", t); }
 
   function api(action, method, body) {
     var url = API + "?action=" + encodeURIComponent(action);
@@ -21,99 +27,96 @@
     return fetch(url, opts).then(function (r) { return r.json(); });
   }
 
-  function setDot(id, cls) {
-    var el = $(id); if (!el) return;
-    el.className = "dot" + (cls ? " " + cls : "");
-  }
-
   function fmtAge(s) {
     s = parseInt(s, 10);
     if (isNaN(s) || s < 0) return "";
     if (s < 90) return s + "s ago";
     return Math.round(s / 60) + "m ago";
   }
+  function dash(v) { return (v === undefined || v === null || v === "") ? "—" : v; }
 
   /* ---- status rendering ---- */
   function render(st) {
     // uplink
     var up = st.uplink || "none";
-    $("val-uplink").textContent = UPMAP[up] || up;
-    $("sub-uplink").textContent = st.uplink_dev ? st.uplink_dev : " ";
+    var upip = st["ip_" + up] || "";
+    setText("val-uplink", UPMAP[up] || up);
+    setText("sub-uplink", up === "none" ? " " : (st.uplink_dev || "") + (upip ? " · " + upip : ""));
     setDot("dot-uplink", up === "none" ? "red" : "ok");
-    // highlight active big button
     var btns = document.querySelectorAll(".big");
     for (var i = 0; i < btns.length; i++) {
       btns[i].classList.toggle("active", btns[i].getAttribute("data-mode") === up);
     }
+    // per-uplink IPs under the buttons
+    setText("ip-wifi", dash(st.ip_wifi));
+    setText("ip-eth", dash(st.ip_eth));
+    setText("ip-lte", dash(st.ip_lte));
+
     // vpn
     var v = st.vpn || "down";
-    $("val-vpn").textContent = v;
-    $("sub-vpn").textContent = (v === "up" || v === "stale") ? fmtAge(st.vpn_age) : " ";
+    setText("val-vpn", v);
+    setText("sub-vpn", (v === "up" || v === "stale") ? fmtAge(st.vpn_age) : " ");
     setDot("dot-vpn", v === "up" ? "ok" : (v === "stale" ? "amber" : "red"));
-    // cebulka
-    var c = st.cebulka || "off";
-    $("val-cebulka").textContent = (c === "absent") ? "n/a" : c;
-    $("sub-cebulka").textContent = (c === "on") ? (st.cebulka_ready || "") : " ";
-    setDot("dot-cebulka", c === "on" ? "ok" : "");
-    var ct = $("ceb-toggle");
-    if (c === "absent") {
-      ct.classList.add("hidden");
-    } else {
-      ct.classList.remove("hidden");
-      ct.classList.toggle("on", c === "on");
-      ct.setAttribute("aria-checked", c === "on" ? "true" : "false");
+
+    // TOR
+    var t = st.tor || "off";
+    setText("val-tor", (t === "absent") ? "n/a" : t);
+    setText("sub-tor", (t === "on") ? (st.tor_ready || "") : " ");
+    setDot("dot-tor", t === "on" ? "ok" : "");
+    var tg = $("tor-toggle");
+    if (tg) {
+      if (t === "absent") { tg.classList.add("hidden"); }
+      else {
+        tg.classList.remove("hidden");
+        tg.classList.toggle("on", t === "on");
+        tg.setAttribute("aria-checked", t === "on" ? "true" : "false");
+      }
     }
 
-    $("devline").textContent = new Date().toLocaleTimeString();
+    // IPv6
+    var v6 = st.ipv6 || "on";
+    setText("val-ipv6", v6);
+    badge("badge-ipv6", v6 === "off" ? "ok" : "bad", v6 === "off" ? "disabled" : "leak risk");
+
+    // DNS
+    setText("val-dns", dash(st.dns));
+    badge("badge-dns", st.dns_locked ? "ok" : "warn", st.dns_locked ? "locked to VPN" : "unverified");
+
+    // Kill switch
+    badge("val-ks", st.ks_active ? "ok" : "bad", st.ks_active ? "active" : "inactive");
+
+    // SSIDs
+    setText("val-ssid24", dash(st.ssid24));
+    setText("val-ssid5", dash(st.ssid5));
+
+    setText("devline", new Date().toLocaleTimeString());
 
     // pending / rollback banner
-    lastServerPending = !!st.pending;
     if (st.pending) {
-      // server is the source of truth: resync the local deadline
       var rem = parseInt(st.pending_remaining, 10);
-      if (!isNaN(rem)) {
-        local = {
-          token: st.pending_token,
-          deadline: Date.now() + rem * 1000,
-          action: st.pending_action || ""
-        };
-      }
+      if (!isNaN(rem)) local = { token: st.pending_token, deadline: Date.now() + rem * 1000, action: st.pending_action || "" };
     } else if (local) {
-      // server says no pending change -> it was confirmed or already reverted
-      local = null;
-      hideBanner();
+      local = null; hideBanner();
       setStatus(up === "none" ? "uplink down — reverted to last-good" : "ready");
     }
   }
 
-  function setStatus(txt) { $("status-line").textContent = txt; }
-
-  /* ---- rollback banner + countdown ---- */
-  function showBanner(actionLabel) {
-    var b = $("banner");
-    b.classList.remove("hidden");
-    if (actionLabel) {
-      $("banner-msg").textContent =
-        "Applied: " + actionLabel + ". If you can read this, press “Keep connection”. "
-        + "No response = automatic revert.";
-    }
+  /* ---- rollback banner ---- */
+  function showBanner(label) {
+    $("banner").classList.remove("hidden");
+    if (label) $("banner-msg").textContent =
+      "Applied: " + label + ". If you can read this, press “Keep connection”. No response = automatic revert.";
   }
   function hideBanner() { $("banner").classList.add("hidden"); }
-
   function tick() {
     if (!local) return;
-    var total = (window.__PW_TIMEOUT || 90) * 1000;
-    var remMs = local.deadline - Date.now();
-    if (remMs < 0) remMs = 0;
+    var total = (window.__NW_TIMEOUT || 90) * 1000;
+    var remMs = Math.max(0, local.deadline - Date.now());
     var secs = Math.ceil(remMs / 1000);
-    $("countnum").textContent = secs + "s";
-    var pct = Math.max(0, Math.min(100, (remMs / total) * 100));
-    $("countfill").style.width = pct + "%";
+    setText("countnum", secs + "s");
+    $("countfill").style.width = Math.max(0, Math.min(100, (remMs / total) * 100)) + "%";
     showBanner(local.action);
-    if (secs <= 0) {
-      $("banner-msg").textContent = "No confirmation — reverting to last-good configuration…";
-      setStatus("reverting…");
-    }
+    if (secs <= 0) { $("banner-msg").textContent = "No confirmation — reverting to last-good…"; setStatus("reverting…"); }
   }
 
   /* ---- actions ---- */
@@ -123,23 +126,15 @@
     api("uplink", "POST", { mode: mode }).then(function (res) {
       btn.classList.remove("busy");
       if (res && res.ok) {
-        window.__PW_TIMEOUT = res.timeout || 90;
-        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000,
-                  action: "uplink → " + (UPMAP[mode] || mode) };
-        showBanner(local.action);
-        tick();
-        refresh();
-      } else {
-        setStatus("switch failed: " + ((res && res.error) || "unknown"));
-      }
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "uplink → " + (UPMAP[mode] || mode) };
+        showBanner(local.action); tick(); refresh();
+      } else { setStatus("switch failed: " + ((res && res.error) || "unknown")); }
     }).catch(function () {
-      // the switch may have cut the panel briefly; keep the local countdown
       btn.classList.remove("busy");
-      window.__PW_TIMEOUT = window.__PW_TIMEOUT || 90;
-      local = { token: "local", deadline: Date.now() + window.__PW_TIMEOUT * 1000,
-                action: "uplink → " + (UPMAP[mode] || mode) };
-      showBanner(local.action);
-      setStatus("no response — waiting (auto-revert armed)");
+      window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
+      local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "uplink → " + (UPMAP[mode] || mode) };
+      showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
     });
   }
 
@@ -149,32 +144,61 @@
       local = null; hideBanner(); setStatus("change kept"); refresh();
     }).catch(function () { setStatus("confirm failed — retry"); });
   }
-
   function undo() {
     api("rollback", "POST", { token: local ? local.token : "" }).then(function () {
       local = null; hideBanner(); setStatus("reverted"); refresh();
     }).catch(function () { setStatus("revert request failed"); });
   }
 
-  function toggleCebulka() {
-    var ct = $("ceb-toggle");
-    if (ct.classList.contains("hidden") || ct.classList.contains("busy")) return;
-    var turnOn = !ct.classList.contains("on");
-    ct.classList.add("busy");
-    setStatus("cebulka → " + (turnOn ? "on" : "off") + "…");
-    api("cebulka", "POST", { state: turnOn ? "on" : "off" }).then(function (res) {
-      ct.classList.remove("busy");
-      if (!res || !res.ok) setStatus("cebulka toggle failed: " + ((res && res.error) || "unknown"));
+  function toggleTor() {
+    var tg = $("tor-toggle");
+    if (tg.classList.contains("hidden") || tg.classList.contains("busy")) return;
+    var turnOn = !tg.classList.contains("on");
+    tg.classList.add("busy");
+    setStatus("TOR → " + (turnOn ? "on" : "off") + "…");
+    api("tor", "POST", { state: turnOn ? "on" : "off" }).then(function (res) {
+      tg.classList.remove("busy");
+      if (!res || !res.ok) setStatus("TOR toggle failed: " + ((res && res.error) || "unknown"));
       refresh();
-    }).catch(function () { ct.classList.remove("busy"); setStatus("cebulka toggle failed"); });
+    }).catch(function () { tg.classList.remove("busy"); setStatus("TOR toggle failed"); });
+  }
+
+  function ipcheck() {
+    var b = $("btn-ipcheck"); b.disabled = true; b.textContent = "…";
+    setText("val-exitip", "checking…"); setText("sub-exitip", "");
+    api("ipcheck").then(function (r) {
+      b.disabled = false; b.textContent = "Check";
+      if (r && r.ip) { setText("val-exitip", r.ip); setText("sub-exitip", [r.country, r.org].filter(Boolean).join(" · ")); }
+      else { setText("val-exitip", "no answer"); setText("sub-exitip", (r && r.error) || ""); }
+    }).catch(function () { b.disabled = false; b.textContent = "Check"; setText("val-exitip", "failed"); });
+  }
+
+  function dnstest() {
+    var b = $("btn-dnstest"); b.disabled = true; b.textContent = "…";
+    setText("sub-dns", "testing…");
+    api("dns_test").then(function (r) {
+      b.disabled = false; b.textContent = "Leak test";
+      badge("badge-dns", r && r.locked ? "ok" : "warn", r && r.locked ? "locked to VPN" : "unverified");
+      setText("sub-dns", r && r.resolver ? ("egress resolver seen: " + r.resolver) : "resolver probe: no answer");
+    }).catch(function () { b.disabled = false; b.textContent = "Leak test"; setText("sub-dns", "test failed"); });
+  }
+
+  function kstest() {
+    var b = $("btn-kstest"); b.disabled = true; b.textContent = "…";
+    setText("sub-ks", "verifying…");
+    api("ks_test").then(function (r) {
+      b.disabled = false; b.textContent = "Test";
+      if (r && typeof r.pass !== "undefined") {
+        badge("val-ks", r.pass ? "ok" : "bad", r.pass ? "active & verified" : "FAILED");
+        setText("sub-ks", "blackhole=" + r.blackhole + " nft-drop=" + r.nft_drop + " vpn-route=" + r.vpn_route + " dns-locked=" + r.dns_locked);
+      } else { setText("sub-ks", "test unavailable"); }
+    }).catch(function () { b.disabled = false; b.textContent = "Test"; setText("sub-ks", "test failed"); });
   }
 
   /* ---- wifi scan / join ---- */
   function scan() {
-    var btn = $("btn-scan");
-    btn.disabled = true; btn.textContent = "Scanning…";
-    var list = $("scanlist");
-    list.innerHTML = '<li class="muted">Scanning…</li>';
+    var btn = $("btn-scan"); btn.disabled = true; btn.textContent = "Scanning…";
+    var list = $("scanlist"); list.innerHTML = '<li class="muted">Scanning…</li>';
     api("wifi_scan").then(function (res) {
       btn.disabled = false; btn.textContent = "Scan";
       var nets = (res && res.networks) || [];
@@ -182,8 +206,7 @@
       nets.sort(function (a, b) { return parseInt(a.signal, 10) < parseInt(b.signal, 10) ? 1 : -1; });
       list.innerHTML = "";
       nets.forEach(function (n) {
-        var li = document.createElement("li");
-        li.className = "net";
+        var li = document.createElement("li"); li.className = "net";
         var main = document.createElement("div"); main.className = "net-main";
         var s = document.createElement("div"); s.className = "net-ssid"; s.textContent = n.ssid || "(hidden)";
         var e = document.createElement("div"); e.className = "net-enc"; e.textContent = n.enc || "";
@@ -193,69 +216,51 @@
         li.addEventListener("click", function () { openJoin(n.ssid); });
         list.appendChild(li);
       });
-    }).catch(function () {
-      btn.disabled = false; btn.textContent = "Scan";
-      list.innerHTML = '<li class="muted">Scan failed.</li>';
-    });
+    }).catch(function () { btn.disabled = false; btn.textContent = "Scan"; list.innerHTML = '<li class="muted">Scan failed.</li>'; });
   }
-
-  function openJoin(ssid) {
-    $("join-ssid").value = ssid || "";
-    $("join-key").value = "";
-    $("joinform").classList.remove("hidden");
-    $("join-key").focus();
-  }
-
+  function openJoin(ssid) { $("join-ssid").value = ssid || ""; $("join-key").value = ""; $("joinform").classList.remove("hidden"); $("join-key").focus(); }
   function submitJoin(ev) {
     ev.preventDefault();
-    var ssid = $("join-ssid").value;
-    var key = $("join-key").value;
+    var ssid = $("join-ssid").value, key = $("join-key").value;
     if (!ssid) return;
     setStatus("joining “" + ssid + "”…");
     api("wifi_join", "POST", { ssid: ssid, key: key }).then(function (res) {
       if (res && res.ok) {
-        window.__PW_TIMEOUT = res.timeout || 90;
-        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000,
-                  action: "Wi-Fi join → " + ssid };
-        $("joinform").classList.add("hidden");
-        showBanner(local.action); tick(); refresh();
-      } else {
-        setStatus("join failed: " + ((res && res.error) || "unknown"));
-      }
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "Wi-Fi join → " + ssid };
+        $("joinform").classList.add("hidden"); showBanner(local.action); tick(); refresh();
+      } else { setStatus("join failed: " + ((res && res.error) || "unknown")); }
     }).catch(function () {
-      window.__PW_TIMEOUT = window.__PW_TIMEOUT || 90;
-      local = { token: "local", deadline: Date.now() + window.__PW_TIMEOUT * 1000,
-                action: "Wi-Fi join → " + ssid };
-      $("joinform").classList.add("hidden");
-      showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
+      window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
+      local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "Wi-Fi join → " + ssid };
+      $("joinform").classList.add("hidden"); showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
     });
   }
 
   /* ---- polling ---- */
   function refresh() {
     return api("status").then(function (st) {
-      window.__PW_TIMEOUT = st.timeout || window.__PW_TIMEOUT || 90;
+      window.__NW_TIMEOUT = st.timeout || window.__NW_TIMEOUT || 90;
       render(st);
       if (!local) setStatus("ready");
     }).catch(function () {
-      // panel unreachable (switch in progress?) — keep banner/countdown alive
       if (local) setStatus("no response — waiting (auto-revert armed)");
       else setStatus("no response from router");
     });
   }
 
-  /* ---- wire up ---- */
   function init() {
     var btns = document.querySelectorAll(".big");
     for (var i = 0; i < btns.length; i++) {
-      (function (b) {
-        b.addEventListener("click", function () { switchUplink(b.getAttribute("data-mode"), b); });
-      })(btns[i]);
+      (function (b) { b.addEventListener("click", function () { switchUplink(b.getAttribute("data-mode"), b); }); })(btns[i]);
     }
     $("btn-scan").addEventListener("click", scan);
     $("btn-keep").addEventListener("click", keep);
     $("btn-undo").addEventListener("click", undo);
-    $("ceb-toggle").addEventListener("click", toggleCebulka);
+    $("tor-toggle").addEventListener("click", toggleTor);
+    $("btn-ipcheck").addEventListener("click", ipcheck);
+    $("btn-dnstest").addEventListener("click", dnstest);
+    $("btn-kstest").addEventListener("click", kstest);
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 

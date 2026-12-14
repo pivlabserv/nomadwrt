@@ -18,6 +18,9 @@ kmod-wireguard
 # Wi-Fi scan / status for the panel
 iwinfo
 
+# exit-IP check (the panel curls an IP-echo service through the VPN)
+curl
+
 # firewall backend (usually present on 25.x; listed for completeness)
 nftables
 firewall4
