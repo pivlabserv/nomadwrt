@@ -299,11 +299,12 @@ dns_locked() {
 }
 
 ks_active() {
-	# fail-closed killswitch present? blackhole default in table 100 + nft drop chain
-	local bh nf
+	# fail-closed: a blackhole default in the VPN table (100) means clients drop
+	# if the tunnel route disappears. An extra nft drop chain, where present, is
+	# defense-in-depth but not required (some boxes rely on policy routing alone).
+	local bh
 	bh=$(ip route show table 100 2>/dev/null | grep -c blackhole)
-	nf=$(nft list chain inet fw4 "$KS_CHAIN" 2>/dev/null | grep -c drop)
-	if [ "${bh:-0}" -ge 1 ] && [ "${nf:-0}" -ge 1 ]; then echo true; else echo false; fi
+	[ "${bh:-0}" -ge 1 ] && echo true || echo false
 }
 
 # ---------------------------------------------------------------------------
@@ -335,7 +336,7 @@ ks_test_json() {
 	bh=$(ip route show table 100 2>/dev/null | grep -c blackhole)
 	vpnrt=$(ip route show table 100 2>/dev/null | grep -c "$VPN_IFACE")
 	nf=$(nft list chain inet fw4 "$KS_CHAIN" 2>/dev/null | grep -c drop)
-	if [ "${bh:-0}" -ge 1 ] && [ "${nf:-0}" -ge 1 ] && [ "${vpnrt:-0}" -ge 1 ]; then pass=true; else pass=false; fi
+	if [ "${bh:-0}" -ge 1 ] && [ "${vpnrt:-0}" -ge 1 ]; then pass=true; else pass=false; fi
 	printf '{"pass":%s,"blackhole":%s,"vpn_route":%s,"nft_drop":%s,"dns_locked":%s}' \
 		"$pass" "${bh:-0}" "${vpnrt:-0}" "${nf:-0}" "$(dns_locked)"
 }

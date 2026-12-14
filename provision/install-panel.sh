@@ -94,7 +94,7 @@ EOF
 echo "   wrote /etc/nomadwrt/panel.conf"
 
 # --- dedicated uhttpd instance (LAN-only) ---
-uci -q delete uhttpd.nomadwrt
+uci -q delete uhttpd.nomadwrt 2>/dev/null || true
 uci set uhttpd.nomadwrt='uhttpd'
 uci add_list uhttpd.nomadwrt.listen_http="$LAN_IP:$PANEL_PORT"
 uci set uhttpd.nomadwrt.home='/www/nomadwrt'
