@@ -148,11 +148,12 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .topo{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 6px 2px;margin-bottom:16px}
 .topo-svg{width:100%;height:auto;display:block;color:var(--tx)}
 .tline{stroke:var(--line);stroke-width:2;opacity:.3;fill:none;transition:stroke .25s,opacity .25s}
-.tline.conn{stroke:var(--muted);opacity:.7}
-.tline.active{stroke:var(--accent);opacity:1;stroke-width:2.5}
+.tline.spine{stroke:var(--ok);opacity:.5;stroke-width:2}
+.tline.conn{stroke:var(--ok);opacity:.5}
+.tline.active{stroke:var(--ok);opacity:1;stroke-width:2.6}
 .tnode{color:var(--muted);opacity:.45;transition:opacity .25s,color .25s}
 .tnode.conn{opacity:.85}
-.tnode.active{color:var(--accent);opacity:1}
+.tnode.active{color:var(--ok);opacity:1}
 .tlbl{font-size:12px;fill:currentColor}
 .tssid{font-size:13px;font-weight:600;fill:var(--tx)}
 .tclients{font-size:12px;fill:var(--muted)}
