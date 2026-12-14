@@ -147,6 +147,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 /* --- live topology diagram --- */
 .topo{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 6px 2px;margin-bottom:16px}
 .topo-svg{width:100%;height:auto;display:block;color:var(--tx)}
+.topo-svg .clickable{cursor:pointer}
+.topo-svg .clickable:hover{opacity:1;filter:brightness(1.18)}
+.hit{fill:transparent;pointer-events:all;cursor:pointer}
 .tline{stroke:var(--ok);stroke-width:2;fill:none;display:none;transition:opacity .2s}
 .tline.on{display:inline;opacity:1;stroke-width:3}
 .tline.spine{display:inline;opacity:1;stroke-width:3}

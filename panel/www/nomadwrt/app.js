@@ -3,11 +3,12 @@
   "use strict";
   var API = "cgi-bin/nomadwrt-api";
   var POLL_MS = 3000;
-  var UPMAP = { wifi: "Wi-Fi", eth: "Ethernet", lte: "LTE", none: "none" };
+  var UPMAP = { wifi: "Wi-Fi", eth: "Ethernet", lte: "LTE", tether: "Tethering", none: "none" };
 
   var local = null;            // pending risky change { token, deadline(ms), action }
   var panicArmed = false, panicTimer = null;
   var lastPortalCheck = 0;
+  var curTor = "off";
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -89,6 +90,7 @@
 
     // TOR
     var t = st.tor || "off";
+    curTor = t;
     setText("val-tor", (t === "absent") ? "n/a" : t);
     setText("sub-tor", (t === "on") ? (st.tor_ready || "") : " ");
     setDot("dot-tor", t === "on" ? "ok" : "");
@@ -189,6 +191,26 @@
     });
   }
 
+  function connectUplink(mode) {
+    setStatus("connecting via " + (UPMAP[mode] || mode) + "…");
+    api("uplink", "POST", { mode: mode }).then(function (res) {
+      if (res && res.ok) {
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "uplink → " + (UPMAP[mode] || mode) };
+        showBanner(local.action); tick(); refresh();
+      } else { setStatus("switch failed: " + ((res && res.error) || "unknown")); }
+    }).catch(function () {
+      window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
+      local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "uplink → " + (UPMAP[mode] || mode) };
+      showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
+    });
+  }
+  function openWifiMenu() {
+    var el = $("btn-scan");
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    scan();
+  }
+
   function keep() {
     if (!local) { hideBanner(); return; }
     api("confirm", "POST", { token: local.token }).then(function () {
@@ -201,17 +223,18 @@
     }).catch(function () { setStatus("revert request failed"); });
   }
 
-  function toggleTor() {
-    var tg = $("tor-toggle");
-    if (tg.classList.contains("hidden") || tg.classList.contains("busy")) return;
-    var turnOn = !tg.classList.contains("on");
-    tg.classList.add("busy");
+  function torFlip() {
+    var turnOn = curTor !== "on";
     setStatus("TOR → " + (turnOn ? "on" : "off") + "…");
     api("tor", "POST", { state: turnOn ? "on" : "off" }).then(function (res) {
-      tg.classList.remove("busy");
       if (!res || !res.ok) setStatus("TOR toggle failed: " + ((res && res.error) || "unknown"));
       refresh();
-    }).catch(function () { tg.classList.remove("busy"); setStatus("TOR toggle failed"); });
+    }).catch(function () { setStatus("TOR toggle failed"); });
+  }
+  function toggleTor() {
+    var tg = $("tor-toggle");
+    if (tg && tg.classList.contains("hidden")) return;
+    torFlip();
   }
 
   function ipcheck() {
@@ -380,6 +403,11 @@
     $("btn-secure").addEventListener("click", secure);
     $("btn-macrotate").addEventListener("click", macRotate);
     $("btn-vpnrecon").addEventListener("click", vpnReconnect);
+    var onClick = function (id, fn) { var e = $(id); if (e) e.addEventListener("click", fn); };
+    onClick("t-tor", torFlip);
+    onClick("t-wifi", openWifiMenu);
+    onClick("t-lte", function () { connectUplink("lte"); });
+    onClick("t-tether", function () { connectUplink("tether"); });
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 

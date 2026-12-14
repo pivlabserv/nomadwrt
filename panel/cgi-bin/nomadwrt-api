@@ -84,7 +84,7 @@ case "$ACTION" in
 	uplink)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
 		mode="$(body_get mode)"; [ -n "$mode" ] || mode="$(qs_get mode)"
-		case "$mode" in wifi|eth|lte) : ;; *) err 400 "bad mode" ;; esac
+		case "$mode" in wifi|eth|lte|tether) : ;; *) err 400 "bad mode" ;; esac
 		tok="$(uplink_set "$mode")"
 		[ -n "$tok" ] || err 500 "switch failed"
 		send 200 "{\"ok\":true,\"token\":\"$tok\",\"timeout\":$ROLLBACK_TIMEOUT}"

@@ -200,10 +200,10 @@ rollback_daemon() {
 uplink_set() {
 	# $1 target: wifi|eth|lte  -> make it the exclusive uplink, armed w/ rollback
 	local target="$1" k ifc tok
-	case "$target" in wifi|eth|lte) : ;; *) echo ""; return 2 ;; esac
+	case "$target" in wifi|eth|lte|tether) : ;; *) echo ""; return 2 ;; esac
 	snapshot_make
 	tok="$(gen_token)"
-	for k in wifi eth lte; do
+	for k in wifi eth lte tether; do
 		eval "ifc=\$IFACE_$(echo "$k" | tr a-z A-Z)"
 		[ -n "$ifc" ] || continue
 		if [ "$k" = "$target" ]; then
