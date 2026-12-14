@@ -24,8 +24,8 @@
       <line id="tl-tether" class="tline" x1="158" y1="150" x2="250" y2="150"/>
       <line id="tl-lte"    class="tline" x1="158" y1="205" x2="250" y2="205"/>
       <line class="tline spine" x1="250" y1="40"  x2="250" y2="205"/>
-      <line class="tline spine" x1="250" y1="120" x2="352" y2="120"/>
-      <line class="tline spine" x1="408" y1="120" x2="510" y2="120"/>
+      <line class="tline spine" x1="250" y1="120" x2="336" y2="120"/>
+      <line class="tline spine" x1="424" y1="120" x2="510" y2="120"/>
       <line class="tline spine" x1="510" y1="95"  x2="510" y2="158"/>
       <line id="tl-ap24"   class="tline on" x1="510" y1="95"  x2="598" y2="95"/>
       <line id="tl-ap5"    class="tline on" x1="510" y1="158" x2="598" y2="158"/>
@@ -53,27 +53,26 @@
       </g>
 
       <!-- CENTER: router + VPN shield + cebulka shield -->
-      <g id="t-vpn" class="tbadge tbig" transform="translate(279,66)">
-        <path class="tshield" d="M22 0 L44 6 V24 C44 37 34 46 22 52 C10 46 0 37 0 24 V6 Z"/>
-        <text class="tbadge-txt" x="22" y="22" text-anchor="middle">VPN</text>
-        <text id="t-vpn-mark" class="tbadge-mark" x="22" y="40" text-anchor="middle"></text>
+      <g id="t-vpn" class="tbadge tbig" transform="translate(267,48)">
+        <path class="tshield" d="M26 0 L52 7 V29 C52 44 40 54 26 62 C12 54 0 44 0 29 V7 Z"/>
+        <text class="tbadge-txt" x="26" y="29" text-anchor="middle">VPN</text>
+        <text id="t-vpn-mark" class="tbadge-mark" x="26" y="50" text-anchor="middle"></text>
       </g>
-      <g id="t-ks" class="tbadge tbig" transform="translate(437,66)">
-        <path class="tshield" d="M22 0 L44 6 V24 C44 37 34 46 22 52 C10 46 0 37 0 24 V6 Z"/>
-        <text class="tbadge-txt ks2" x="22" y="19" text-anchor="middle">Kill</text>
-        <text class="tbadge-txt ks2" x="22" y="31" text-anchor="middle">Switch</text>
+      <g id="t-ks" class="tbadge tbig" transform="translate(441,48)">
+        <path class="tshield" d="M26 0 L52 7 V29 C52 44 40 54 26 62 C12 54 0 44 0 29 V7 Z"/>
+        <text class="tbadge-txt ks2" x="26" y="27" text-anchor="middle">Kill</text>
+        <text class="tbadge-txt ks2" x="26" y="42" text-anchor="middle">Switch</text>
       </g>
-      <g transform="translate(352,91)" fill="none" stroke="currentColor" stroke-width="2" class="trouter">
-        <rect x="0" y="0" width="56" height="58" rx="8"/>
-        <circle cx="28" cy="13" r="2.2" fill="currentColor" stroke="none"/>
-        <path d="M12 42h32" stroke-width="2.5"/>
+      <g transform="translate(336,91)" fill="none" stroke="currentColor" stroke-width="2" class="trouter">
+        <rect x="0" y="0" width="88" height="58" rx="9"/>
+        <circle cx="44" cy="14" r="2.2" fill="currentColor" stroke="none"/>
       </g>
-      <text id="t-name" class="tname" x="380" y="166" text-anchor="middle">nomadwrt</text>
-      <g id="t-tor" class="tbadge" transform="translate(362,172)">
-        <path class="tshield" d="M18 0 L36 6 V20 C36 31 27 38 18 42 C9 38 0 31 0 20 V6 Z"/>
-        <g class="tonion" transform="translate(18,21)" fill="none" stroke="currentColor" stroke-width="1.6">
+      <text id="t-name" class="tname" x="380" y="131" text-anchor="middle">nomadwrt</text>
+      <g id="t-tor" class="tbadge" transform="translate(356,153)">
+        <path class="tshield" d="M24 0 L48 7 V26 C48 40 37 49 24 56 C11 49 0 40 0 26 V7 Z"/>
+        <g class="tonion" transform="translate(24,26) scale(1.3)" fill="none" stroke="currentColor" stroke-width="1.5">
           <path d="M0 -9 C7 -4 7 6 0 9 C-7 6 -7 -4 0 -9 Z"/><path d="M0 -5 C4 -2 4 5 0 7 C-4 5 -4 -2 0 -5 Z"/></g>
-        <text class="tbadge-sub" x="18" y="52" text-anchor="middle">TOR</text>
+        <text class="tbadge-sub" x="24" y="70" text-anchor="middle">TOR</text>
       </g>
 
       <!-- RIGHT: your access points -->
