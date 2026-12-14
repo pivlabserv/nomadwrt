@@ -27,7 +27,7 @@ command -v uhttpd >/dev/null 2>&1 || echo "   note: uhttpd binary not found yet 
 
 # --- device profile: from secrets.local if present, else auto-detect ---
 IFACE_WIFI="wwan"; IFACE_ETH="wan"; IFACE_LTE="wwan_lte"
-DEV_WIFI="phy1-sta0"; DEV_ETH="eth0"; DEV_LTE="wwan0"
+DEV_WIFI="phy1-sta0"; DEV_ETH="eth0"; DEV_LTE="wwan0"; DEV_TETHER="usb0"; IFACE_TETHER="tethering"
 STA_WIFI_SECTION="wifinet_sta"; VPN_IFACE="wgvpn"; VPN_DNS=""
 CEBULKA_CMD="cebulka"; PANEL_PORT="8080"; ROLLBACK_TIMEOUT="90"; LAN_IP=""
 AP_IFACE_24=""; AP_IFACE_5=""; KS_CHAIN="pw_killswitch_fwd"
@@ -74,6 +74,8 @@ IFACE_LTE="$IFACE_LTE"
 DEV_WIFI="$DEV_WIFI"
 DEV_ETH="$DEV_ETH"
 DEV_LTE="$DEV_LTE"
+DEV_TETHER="$DEV_TETHER"
+IFACE_TETHER="$IFACE_TETHER"
 STA_WIFI_SECTION="$STA_WIFI_SECTION"
 VPN_IFACE="$VPN_IFACE"
 CEBULKA_CMD="$CEBULKA_CMD"

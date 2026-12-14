@@ -143,3 +143,31 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .btn.pub:hover{background:rgba(74,163,255,.2)}
 .btn .dim{font-weight:400;color:var(--muted);margin-left:4px}
 .portal-status{min-height:14px;margin-bottom:8px}
+
+/* --- live topology diagram --- */
+.topo{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 6px 2px;margin-bottom:16px}
+.topo-svg{width:100%;height:auto;display:block;color:var(--tx)}
+.tline{stroke:var(--line);stroke-width:2;opacity:.3;fill:none;transition:stroke .25s,opacity .25s}
+.tline.conn{stroke:var(--muted);opacity:.7}
+.tline.active{stroke:var(--accent);opacity:1;stroke-width:2.5}
+.tnode{color:var(--muted);opacity:.45;transition:opacity .25s,color .25s}
+.tnode.conn{opacity:.85}
+.tnode.active{color:var(--accent);opacity:1}
+.tlbl{font-size:12px;fill:currentColor}
+.tssid{font-size:13px;font-weight:600;fill:var(--tx)}
+.tclients{font-size:12px;fill:var(--muted)}
+.tname{font-size:13px;font-weight:700;fill:var(--tx)}
+.trouter{color:var(--accent)}
+.tbadge-sub{font-size:9px;fill:var(--muted);letter-spacing:.04em}
+.tbadge .tshield{fill:var(--panel2);stroke:var(--line);stroke-width:1.5;transition:fill .2s,stroke .2s}
+.tbadge-txt{font-size:10px;font-weight:700;fill:var(--muted)}
+.tbadge-mark{font-size:15px;font-weight:700;fill:var(--muted)}
+.tbadge.ok .tshield{fill:rgba(46,160,67,.2);stroke:var(--ok)}
+.tbadge.ok .tbadge-txt,.tbadge.ok .tbadge-mark{fill:#8ef0a6}
+.tbadge.bad .tshield{fill:rgba(248,81,73,.16);stroke:var(--red)}
+.tbadge.bad .tbadge-txt,.tbadge.bad .tbadge-mark{fill:#ffb4ae}
+.tbadge .tonion{color:var(--muted)}
+.tbadge.on .tshield{fill:rgba(74,163,255,.18);stroke:var(--accent)}
+.tbadge.on .tonion{color:var(--accent)}
+.tbadge.off .tshield{fill:var(--panel2);stroke:var(--line)}
+.tbadge.off .tonion{color:var(--muted)}

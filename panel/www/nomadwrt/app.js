@@ -22,6 +22,23 @@
     badge("val-" + id, up ? "ok" : "bad", up ? "up" : "down");
     setText("sub-" + id, up ? (ip || "") : "");
   }
+  function tclass(id, base, state) { var e = $(id); if (e) e.setAttribute("class", base + (state ? " " + state : "")); }
+  function renderTopology(st) {
+    var up = st.uplink, conn = { eth: st.ip_eth, wifi: st.ip_wifi, lte: st.ip_lte, tether: st.ip_tether };
+    ["eth", "wifi", "lte", "tether"].forEach(function (k) {
+      var s = (up === k) ? "active" : (conn[k] ? "conn" : "");
+      tclass("t-" + k, "tnode", s); tclass("tl-" + k, "tline", s);
+    });
+    var vpnUp = st.vpn === "up";
+    tclass("t-vpn", "tbadge", vpnUp ? "ok" : "bad");
+    setText("t-vpn-mark", vpnUp ? "✓" : "✗");
+    tclass("t-tor", "tbadge", st.tor === "on" ? "on" : "off");
+    var ap24 = !!st.ssid24, ap5 = !!st.ssid5;
+    tclass("t-ap24", "tnode", ap24 ? "active" : ""); tclass("tl-ap24", "tline", ap24 ? "active" : "");
+    tclass("t-ap5", "tnode", ap5 ? "active" : ""); tclass("tl-ap5", "tline", ap5 ? "active" : "");
+    setText("t-ssid24", dash(st.ssid24)); setText("t-ssid5", dash(st.ssid5));
+    setText("t-clients", (st.clients != null ? st.clients : 0) + " clients");
+  }
   function setStatus(t) { setText("status-line", t); }
 
   function api(action, method, body) {
@@ -44,6 +61,7 @@
 
   /* ---- status rendering ---- */
   function render(st) {
+    renderTopology(st);
     // uplink
     var up = st.uplink || "none";
     var upip = st["ip_" + up] || "";

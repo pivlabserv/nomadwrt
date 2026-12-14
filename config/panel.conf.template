@@ -12,11 +12,13 @@
 IFACE_WIFI="wwan"            # Wi-Fi repeater (STA) logical interface
 IFACE_ETH="wan"             # wired WAN
 IFACE_LTE="wwan_lte"        # LTE / ModemManager interface
+IFACE_TETHER="tethering"    # USB phone-tethering logical interface (optional)
 
 # L2 devices (used for status + Wi-Fi scan)
 DEV_WIFI="phy1-sta0"        # STA netdev (target of the Wi-Fi scan)
 DEV_ETH="eth0"
 DEV_LTE="wwan0"
+DEV_TETHER="usb0"           # USB phone-tethering netdev (optional; shown in the diagram)
 
 # uci wifi-iface section name of the uplink STA (target of Wi-Fi join)
 STA_WIFI_SECTION="wifinet_sta"

@@ -15,6 +15,75 @@
     <div class="dev" id="devline">&nbsp;</div>
   </header>
 
+  <!-- live topology: uplinks (left) -> router (VPN + cebulka) -> APs (right) -->
+  <section class="topo">
+    <svg viewBox="0 0 760 240" class="topo-svg" xmlns="http://www.w3.org/2000/svg" aria-label="network topology">
+      <!-- connection lines (under the nodes) -->
+      <line id="tl-eth"    class="tline" x1="162" y1="40"  x2="350" y2="118"/>
+      <line id="tl-wifi"   class="tline" x1="162" y1="95"  x2="350" y2="118"/>
+      <line id="tl-tether" class="tline" x1="162" y1="150" x2="350" y2="118"/>
+      <line id="tl-lte"    class="tline" x1="162" y1="205" x2="350" y2="118"/>
+      <line id="tl-ap24"   class="tline active" x1="410" y1="118" x2="598" y2="95"/>
+      <line id="tl-ap5"    class="tline active" x1="410" y1="118" x2="598" y2="158"/>
+
+      <!-- LEFT: uplink sources -->
+      <g id="t-eth" class="tnode">
+        <text class="tlbl" x="120" y="44" text-anchor="end">Cable</text>
+        <g class="tic" transform="translate(132,30)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="6" width="16" height="12" rx="2"/><path d="M6 6V3M14 6V3M8 14h4"/></g>
+      </g>
+      <g id="t-wifi" class="tnode">
+        <text class="tlbl" x="120" y="99" text-anchor="end">Repeater</text>
+        <g class="tic" transform="translate(132,86)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M2 8a13 13 0 0 1 16 0"/><path d="M5 11.5a8 8 0 0 1 10 0"/><circle cx="10" cy="15.5" r="1" fill="currentColor" stroke="none"/></g>
+      </g>
+      <g id="t-tether" class="tnode">
+        <text class="tlbl" x="120" y="154" text-anchor="end">Tethering</text>
+        <g class="tic" transform="translate(135,140)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="2" width="12" height="20" rx="2"/><path d="M7 18h4"/></g>
+      </g>
+      <g id="t-lte" class="tnode">
+        <text class="tlbl" x="120" y="209" text-anchor="end">3G/4G</text>
+        <g class="tic" transform="translate(132,196)" fill="currentColor" stroke="none">
+          <rect x="2" y="12" width="3" height="6" rx="1"/><rect x="7" y="8" width="3" height="10" rx="1"/><rect x="12" y="4" width="3" height="14" rx="1"/></g>
+      </g>
+
+      <!-- CENTER: router + VPN shield + cebulka shield -->
+      <g transform="translate(352,78)" fill="none" stroke="currentColor" stroke-width="2" class="trouter">
+        <rect x="0" y="0" width="56" height="58" rx="8"/>
+        <circle cx="28" cy="13" r="2.2" fill="currentColor" stroke="none"/>
+        <path d="M12 42h32" stroke-width="2.5"/>
+      </g>
+      <g id="t-vpn" class="tbadge" transform="translate(392,94)">
+        <path class="tshield" d="M16 0 L32 5 V18 C32 28 24 34 16 38 C8 34 0 28 0 18 V5 Z"/>
+        <text class="tbadge-txt" x="16" y="15" text-anchor="middle">VPN</text>
+        <text id="t-vpn-mark" class="tbadge-mark" x="16" y="30" text-anchor="middle"></text>
+      </g>
+      <text id="t-name" class="tname" x="380" y="158" text-anchor="middle">nomadwrt</text>
+      <g id="t-tor" class="tbadge off" transform="translate(362,168)">
+        <path class="tshield" d="M18 0 L36 6 V20 C36 31 27 38 18 42 C9 38 0 31 0 20 V6 Z"/>
+        <g class="tonion" transform="translate(18,21)" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M0 -9 C7 -4 7 6 0 9 C-7 6 -7 -4 0 -9 Z"/><path d="M0 -5 C4 -2 4 5 0 7 C-4 5 -4 -2 0 -5 Z"/></g>
+        <text class="tbadge-sub" x="18" y="52" text-anchor="middle">cebulka</text>
+      </g>
+
+      <!-- RIGHT: your access points -->
+      <g id="t-ap24" class="tnode active">
+        <g class="tic" transform="translate(600,84)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M2 8a13 13 0 0 1 16 0"/><path d="M5 11.5a8 8 0 0 1 10 0"/><circle cx="10" cy="15.5" r="1" fill="currentColor" stroke="none"/></g>
+        <text class="tlbl" x="628" y="90" text-anchor="start">2.4 GHz</text>
+        <text id="t-ssid24" class="tssid" x="628" y="106" text-anchor="start">&hellip;</text>
+      </g>
+      <g id="t-ap5" class="tnode active">
+        <g class="tic" transform="translate(600,147)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M2 8a13 13 0 0 1 16 0"/><path d="M5 11.5a8 8 0 0 1 10 0"/><circle cx="10" cy="15.5" r="1" fill="currentColor" stroke="none"/></g>
+        <text class="tlbl" x="628" y="153" text-anchor="start">5 GHz</text>
+        <text id="t-ssid5" class="tssid" x="628" y="169" text-anchor="start">&hellip;</text>
+      </g>
+      <text id="t-clients" class="tclients" x="628" y="206" text-anchor="start">0 clients</text>
+    </svg>
+  </section>
+
   <!-- auto-rollback confirm banner -->
   <section id="banner" class="banner hidden" aria-live="assertive">
     <div class="banner-head">

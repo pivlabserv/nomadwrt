@@ -16,6 +16,8 @@ IFACE_LTE="${IFACE_LTE:-wwan_lte}"
 DEV_WIFI="${DEV_WIFI:-phy1-sta0}"
 DEV_ETH="${DEV_ETH:-eth0}"
 DEV_LTE="${DEV_LTE:-wwan0}"
+DEV_TETHER="${DEV_TETHER:-usb0}"
+IFACE_TETHER="${IFACE_TETHER:-tethering}"
 STA_WIFI_SECTION="${STA_WIFI_SECTION:-wifinet_sta}"
 VPN_IFACE="${VPN_IFACE:-wgvpn}"
 CEBULKA_CMD="${CEBULKA_CMD:-cebulka}"
@@ -76,14 +78,16 @@ active_uplink_key() {
 	local dev
 	dev="$(active_uplink_dev)"
 	case "$dev" in
-		"$DEV_WIFI") echo wifi; return ;;
-		"$DEV_ETH")  echo eth;  return ;;
-		"$DEV_LTE")  echo lte;  return ;;
+		"$DEV_WIFI")   echo wifi;   return ;;
+		"$DEV_ETH")    echo eth;    return ;;
+		"$DEV_LTE")    echo lte;    return ;;
+		"$DEV_TETHER") echo tether; return ;;
 	esac
 	# Fallback (e.g. default route is the VPN tunnel): first uplink that is up.
-	dev_is_up "$DEV_WIFI" && { echo wifi; return; }
-	dev_is_up "$DEV_ETH"  && { echo eth;  return; }
-	dev_is_up "$DEV_LTE"  && { echo lte;  return; }
+	dev_is_up "$DEV_WIFI"   && { echo wifi;   return; }
+	dev_is_up "$DEV_ETH"    && { echo eth;    return; }
+	dev_is_up "$DEV_LTE"    && { echo lte;    return; }
+	dev_is_up "$DEV_TETHER" && { echo tether; return; }
 	echo none
 }
 
@@ -482,8 +486,8 @@ status_json() {
 	fi
 	printf '{'
 	printf '"uplink":"%s","uplink_dev":"%s",' "$up" "$(jstr "$updev")"
-	printf '"ip_wifi":"%s","ip_eth":"%s","ip_lte":"%s",' \
-		"$(jstr "$(dev_ipv4 "$DEV_WIFI")")" "$(jstr "$(dev_ipv4 "$DEV_ETH")")" "$(jstr "$(dev_ipv4 "$DEV_LTE")")"
+	printf '"ip_wifi":"%s","ip_eth":"%s","ip_lte":"%s","ip_tether":"%s",' \
+		"$(jstr "$(dev_ipv4 "$DEV_WIFI")")" "$(jstr "$(dev_ipv4 "$DEV_ETH")")" "$(jstr "$(dev_ipv4 "$DEV_LTE")")" "$(jstr "$(dev_ipv4 "$DEV_TETHER")")"
 	printf '"vpn":"%s","vpn_age":%s,' "$vpn_state" "${vpn_age:--1}"
 	printf '"tor":"%s","tor_ready":"%s",' "$tor_state" "$tor_ready"
 	printf '"ipv6":"%s",' "$(ipv6_status)"
