@@ -27,8 +27,8 @@
       <line class="tline spine" x1="250" y1="120" x2="352" y2="120"/>
       <line class="tline spine" x1="408" y1="120" x2="510" y2="120"/>
       <line class="tline spine" x1="510" y1="95"  x2="510" y2="158"/>
-      <line id="tl-ap24"   class="tline active" x1="510" y1="95"  x2="598" y2="95"/>
-      <line id="tl-ap5"    class="tline active" x1="510" y1="158" x2="598" y2="158"/>
+      <line id="tl-ap24"   class="tline on" x1="510" y1="95"  x2="598" y2="95"/>
+      <line id="tl-ap5"    class="tline on" x1="510" y1="158" x2="598" y2="158"/>
 
       <!-- LEFT: uplink sources -->
       <g id="t-eth" class="tnode">
@@ -53,22 +53,22 @@
       </g>
 
       <!-- CENTER: router + VPN shield + cebulka shield -->
+      <g id="t-vpn" class="tbadge" transform="translate(364,50)">
+        <path class="tshield" d="M16 0 L32 5 V18 C32 28 24 34 16 38 C8 34 0 28 0 18 V5 Z"/>
+        <text class="tbadge-txt" x="16" y="15" text-anchor="middle">VPN</text>
+        <text id="t-vpn-mark" class="tbadge-mark" x="16" y="30" text-anchor="middle"></text>
+      </g>
       <g transform="translate(352,91)" fill="none" stroke="currentColor" stroke-width="2" class="trouter">
         <rect x="0" y="0" width="56" height="58" rx="8"/>
         <circle cx="28" cy="13" r="2.2" fill="currentColor" stroke="none"/>
         <path d="M12 42h32" stroke-width="2.5"/>
       </g>
-      <g id="t-vpn" class="tbadge" transform="translate(390,101)">
-        <path class="tshield" d="M16 0 L32 5 V18 C32 28 24 34 16 38 C8 34 0 28 0 18 V5 Z"/>
-        <text class="tbadge-txt" x="16" y="15" text-anchor="middle">VPN</text>
-        <text id="t-vpn-mark" class="tbadge-mark" x="16" y="30" text-anchor="middle"></text>
-      </g>
-      <text id="t-name" class="tname" x="380" y="168" text-anchor="middle">nomadwrt</text>
-      <g id="t-tor" class="tbadge off" transform="translate(362,174)">
+      <text id="t-name" class="tname" x="380" y="166" text-anchor="middle">nomadwrt</text>
+      <g id="t-tor" class="tbadge off" transform="translate(362,172)">
         <path class="tshield" d="M18 0 L36 6 V20 C36 31 27 38 18 42 C9 38 0 31 0 20 V6 Z"/>
         <g class="tonion" transform="translate(18,21)" fill="none" stroke="currentColor" stroke-width="1.6">
           <path d="M0 -9 C7 -4 7 6 0 9 C-7 6 -7 -4 0 -9 Z"/><path d="M0 -5 C4 -2 4 5 0 7 C-4 5 -4 -2 0 -5 Z"/></g>
-        <text class="tbadge-sub" x="18" y="52" text-anchor="middle">cebulka</text>
+        <text class="tbadge-sub" x="18" y="52" text-anchor="middle">TOR</text>
       </g>
 
       <!-- RIGHT: your access points -->

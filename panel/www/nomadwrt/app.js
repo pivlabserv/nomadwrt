@@ -26,16 +26,17 @@
   function renderTopology(st) {
     var up = st.uplink, conn = { eth: st.ip_eth, wifi: st.ip_wifi, lte: st.ip_lte, tether: st.ip_tether };
     ["eth", "wifi", "lte", "tether"].forEach(function (k) {
-      var s = (up === k) ? "active" : (conn[k] ? "conn" : "");
-      tclass("t-" + k, "tnode", s); tclass("tl-" + k, "tline", s);
+      var on = (up === k) || !!conn[k];   // connected = active uplink OR has an IP
+      tclass("t-" + k, "tnode", on ? "active" : "");
+      tclass("tl-" + k, "tline", on ? "on" : "");   // "on" = green line; else no line at all
     });
     var vpnUp = st.vpn === "up";
     tclass("t-vpn", "tbadge", vpnUp ? "ok" : "bad");
     setText("t-vpn-mark", vpnUp ? "✓" : "✗");
     tclass("t-tor", "tbadge", st.tor === "on" ? "on" : "off");
     var ap24 = !!st.ssid24, ap5 = !!st.ssid5;
-    tclass("t-ap24", "tnode", ap24 ? "active" : ""); tclass("tl-ap24", "tline", ap24 ? "active" : "");
-    tclass("t-ap5", "tnode", ap5 ? "active" : ""); tclass("tl-ap5", "tline", ap5 ? "active" : "");
+    tclass("t-ap24", "tnode", ap24 ? "active" : ""); tclass("tl-ap24", "tline", ap24 ? "on" : "");
+    tclass("t-ap5", "tnode", ap5 ? "active" : ""); tclass("tl-ap5", "tline", ap5 ? "on" : "");
     setText("t-ssid24", dash(st.ssid24)); setText("t-ssid5", dash(st.ssid5));
     setText("t-clients", (st.clients != null ? st.clients : 0) + " clients");
   }

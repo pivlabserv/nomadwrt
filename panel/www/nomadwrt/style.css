@@ -147,12 +147,10 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 /* --- live topology diagram --- */
 .topo{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 6px 2px;margin-bottom:16px}
 .topo-svg{width:100%;height:auto;display:block;color:var(--tx)}
-.tline{stroke:var(--line);stroke-width:2;opacity:.3;fill:none;transition:stroke .25s,opacity .25s}
-.tline.spine{stroke:var(--ok);opacity:.5;stroke-width:2}
-.tline.conn{stroke:var(--ok);opacity:.5}
-.tline.active{stroke:var(--ok);opacity:1;stroke-width:2.6}
-.tnode{color:var(--muted);opacity:.45;transition:opacity .25s,color .25s}
-.tnode.conn{opacity:.85}
+.tline{stroke:var(--ok);stroke-width:2;fill:none;display:none;transition:opacity .2s}
+.tline.on{display:inline;opacity:1;stroke-width:3}
+.tline.spine{display:inline;opacity:1;stroke-width:3}
+.tnode{color:var(--muted);opacity:.4;transition:opacity .25s,color .25s}
 .tnode.active{color:var(--ok);opacity:1}
 .tlbl{font-size:12px;fill:currentColor}
 .tssid{font-size:13px;font-weight:600;fill:var(--tx)}
@@ -168,7 +166,8 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .tbadge.bad .tshield{fill:rgba(248,81,73,.16);stroke:var(--red)}
 .tbadge.bad .tbadge-txt,.tbadge.bad .tbadge-mark{fill:#ffb4ae}
 .tbadge .tonion{color:var(--muted)}
-.tbadge.on .tshield{fill:rgba(74,163,255,.18);stroke:var(--accent)}
-.tbadge.on .tonion{color:var(--accent)}
+.tbadge.on .tshield{fill:rgba(46,160,67,.22);stroke:var(--ok)}
+.tbadge.on .tonion{color:var(--ok)}
+.tbadge.on .tbadge-sub{fill:#8ef0a6}
 .tbadge.off .tshield{fill:var(--panel2);stroke:var(--line)}
 .tbadge.off .tonion{color:var(--muted)}
