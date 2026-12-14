@@ -33,7 +33,10 @@
     var vpnUp = st.vpn === "up";
     tclass("t-vpn", "tbadge", vpnUp ? "ok" : "bad");
     setText("t-vpn-mark", vpnUp ? "✓" : "✗");
-    tclass("t-tor", "tbadge", st.tor === "on" ? "on" : "off");
+    var ksOn = !!st.ks_active;
+    tclass("t-ks", "tbadge", ksOn ? "ok" : "");          // green when active, greyed when not
+    setText("t-ks-mark", ksOn ? "✓" : "✗");
+    tclass("t-tor", "tbadge", st.tor === "on" ? "ok" : "bad");   // green on / red off
     var ap24 = !!st.ssid24, ap5 = !!st.ssid5;
     tclass("t-ap24", "tnode", ap24 ? "active" : ""); tclass("tl-ap24", "tline", ap24 ? "on" : "");
     tclass("t-ap5", "tnode", ap5 ? "active" : ""); tclass("tl-ap5", "tline", ap5 ? "on" : "");

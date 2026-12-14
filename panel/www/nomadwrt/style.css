@@ -163,11 +163,10 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .tbadge-mark{font-size:15px;font-weight:700;fill:var(--muted)}
 .tbadge.ok .tshield{fill:rgba(46,160,67,.2);stroke:var(--ok)}
 .tbadge.ok .tbadge-txt,.tbadge.ok .tbadge-mark{fill:#8ef0a6}
-.tbadge.bad .tshield{fill:rgba(248,81,73,.16);stroke:var(--red)}
+.tbadge.bad .tshield{fill:rgba(248,81,73,.3);stroke:var(--red);stroke-width:1.8}
 .tbadge.bad .tbadge-txt,.tbadge.bad .tbadge-mark{fill:#ffb4ae}
 .tbadge .tonion{color:var(--muted)}
-.tbadge.on .tshield{fill:rgba(46,160,67,.22);stroke:var(--ok)}
-.tbadge.on .tonion{color:var(--ok)}
-.tbadge.on .tbadge-sub{fill:#8ef0a6}
-.tbadge.off .tshield{fill:var(--panel2);stroke:var(--line)}
-.tbadge.off .tonion{color:var(--muted)}
+.tbadge.ok .tonion{color:var(--ok)}
+.tbadge.bad .tonion{color:#ff8b84}
+.tbadge.ok .tbadge-sub{fill:#8ef0a6}
+.tbadge.bad .tbadge-sub{fill:#ffb4ae}
