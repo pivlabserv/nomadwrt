@@ -1,0 +1,34 @@
+# ===========================================================================
+# /etc/nomadwrt/panel.conf  — runtime config for the web panel + rollback daemon
+# ---------------------------------------------------------------------------
+# provision-x86.sh generates the live copy from secrets.local. This template
+# documents every key and ships sane defaults. Values here are device-specific
+# (interface names), NOT secrets — but keep real SSIDs/keys out of this file.
+# Match the interface/device names to your box: `ip -br link` and
+# `uci show network` / `uci show wireless`.
+# ===========================================================================
+
+# Logical OpenWrt network interfaces behind each uplink button
+IFACE_WIFI="wwan"            # Wi-Fi repeater (STA) logical interface
+IFACE_ETH="wan"             # wired WAN
+IFACE_LTE="wwan_lte"        # LTE / ModemManager interface
+
+# L2 devices (used for status + Wi-Fi scan)
+DEV_WIFI="phy1-sta0"        # STA netdev (target of the Wi-Fi scan)
+DEV_ETH="eth0"
+DEV_LTE="wwan0"
+
+# uci wifi-iface section name of the uplink STA (target of Wi-Fi join)
+STA_WIFI_SECTION="wifinet_sta"
+
+# Logical interface carrying the VPN tunnel (for the VPN status tile)
+VPN_IFACE="wgvpn"
+
+# on/off/status wrapper for the onion transport (cebulka). Empty = hide tile.
+CEBULKA_CMD="cebulka"
+
+# Panel bind port (served on the LAN address only)
+PANEL_PORT="8080"
+
+# Seconds before an unconfirmed risky change is auto-reverted
+ROLLBACK_TIMEOUT="90"

@@ -1,0 +1,136 @@
+#!/bin/sh
+# ===========================================================================
+# nomadwrt — CGI API endpoint (served by a dedicated uhttpd instance)
+# Thin dispatcher: parses the request, calls panel-lib, returns JSON.
+# LAN-only by design (uhttpd instance binds to the LAN address). Mutating
+# actions require POST. Request input is NEVER passed to eval.
+# ===========================================================================
+
+LIB="/usr/lib/nomadwrt/panel-lib.sh"
+. "$LIB" 2>/dev/null || { printf 'Status: 500\r\nContent-Type: application/json\r\n\r\n{"error":"lib missing"}'; exit 0; }
+
+send() {
+	# $1 http status, $2 json body
+	printf 'Status: %s\r\n' "$1"
+	printf 'Content-Type: application/json\r\n'
+	printf 'Cache-Control: no-store\r\n\r\n'
+	printf '%s' "$2"
+}
+err() { send "$1" "{\"error\":\"$2\"}"; exit 0; }
+
+# --- parse query string (action=... &k=v) ----------------------------------
+QS="${QUERY_STRING:-}"
+METHOD="${REQUEST_METHOD:-GET}"
+
+urldecode() {
+	# decode %xx and '+' from $1 (busybox-awk safe; no bashisms)
+	printf '%s' "$1" | awk '
+	function hexval(h,   n,i,c,v){
+		n=0
+		for(i=1;i<=length(h);i++){
+			c=tolower(substr(h,i,1))
+			if(c>="0"&&c<="9") v=index("0123456789",c)-1; else v=index("abcdef",c)+9
+			n=n*16+v
+		}
+		return n
+	}
+	{
+		gsub(/\+/," "); s=$0; out=""
+		while (match(s,/%[0-9A-Fa-f][0-9A-Fa-f]/)) {
+			out=out substr(s,1,RSTART-1) sprintf("%c",hexval(substr(s,RSTART+1,2)))
+			s=substr(s,RSTART+RLENGTH)
+		}
+		printf "%s", out s
+	}'
+}
+
+# read a key from query string
+qs_get() {
+	local key="$1" kv v
+	for kv in $(echo "$QS" | tr '&' ' '); do
+		case "$kv" in
+			"$key"=*) v="${kv#*=}"; urldecode "$v"; return ;;
+		esac
+	done
+}
+
+# read POST body (application/x-www-form-urlencoded) into a key
+POST_BODY=""
+if [ "$METHOD" = "POST" ]; then
+	len="${CONTENT_LENGTH:-0}"
+	case "$len" in ''|*[!0-9]*) len=0 ;; esac
+	[ "$len" -gt 0 ] && [ "$len" -le 8192 ] && POST_BODY="$(head -c "$len")"
+fi
+body_get() {
+	local key="$1" kv v
+	for kv in $(echo "$POST_BODY" | tr '&' ' '); do
+		case "$kv" in
+			"$key"=*) v="${kv#*=}"; urldecode "$v"; return ;;
+		esac
+	done
+}
+
+ACTION="$(qs_get action)"
+
+case "$ACTION" in
+	status)
+		send 200 "$(status_json)"
+		;;
+
+	wifi_scan)
+		send 200 "{\"networks\":$(wifi_scan_json)}"
+		;;
+
+	uplink)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		mode="$(body_get mode)"; [ -n "$mode" ] || mode="$(qs_get mode)"
+		case "$mode" in wifi|eth|lte) : ;; *) err 400 "bad mode" ;; esac
+		tok="$(uplink_set "$mode")"
+		[ -n "$tok" ] || err 500 "switch failed"
+		send 200 "{\"ok\":true,\"token\":\"$tok\",\"timeout\":$ROLLBACK_TIMEOUT}"
+		;;
+
+	wifi_join)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		ssid="$(body_get ssid)"
+		key="$(body_get key)"
+		[ -n "$ssid" ] || err 400 "ssid required"
+		tok="$(wifi_join "$ssid" "$key")"
+		[ -n "$tok" ] || err 500 "join failed"
+		send 200 "{\"ok\":true,\"token\":\"$tok\",\"timeout\":$ROLLBACK_TIMEOUT}"
+		;;
+
+	confirm)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		tok="$(body_get token)"; [ -n "$tok" ] || tok="$(qs_get token)"
+		rollback_confirm "$tok"
+		case "$?" in
+			0) send 200 '{"ok":true,"confirmed":true}' ;;
+			2) err 409 "token mismatch" ;;
+			*) err 500 "confirm failed" ;;
+		esac
+		;;
+
+	rollback)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		rollback_now
+		send 200 '{"ok":true,"reverted":true}'
+		;;
+
+	cebulka)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		stt="$(body_get state)"; [ -n "$stt" ] || stt="$(qs_get state)"
+		case "$stt" in on|off) : ;; *) err 400 "bad state" ;; esac
+		new="$(cebulka_set "$stt")"
+		case "$new" in
+			absent) err 409 "cebulka not available" ;;
+			bad|'') err 500 "cebulka toggle failed" ;;
+			*) send 200 "{\"ok\":true,\"cebulka\":\"$new\"}" ;;
+		esac
+		;;
+
+	*)
+		err 400 "unknown action"
+		;;
+esac
+exit 0

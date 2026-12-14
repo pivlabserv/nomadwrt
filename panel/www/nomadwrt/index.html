@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>nomadwrt</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+
+  <header class="top">
+    <div class="brand">nomad<span>wrt</span></div>
+    <div class="dev" id="devline">&nbsp;</div>
+  </header>
+
+  <!-- auto-rollback confirm banner -->
+  <section id="banner" class="banner hidden" aria-live="assertive">
+    <div class="banner-head">
+      <span class="dot amber"></span>
+      <strong>Change applied — are you still connected?</strong>
+    </div>
+    <p id="banner-msg">If you can read this, confirm within the countdown or it reverts automatically.</p>
+    <div class="countbar"><div id="countfill" class="countfill"></div></div>
+    <div class="banner-actions">
+      <button id="btn-keep" class="btn ok">Keep connection</button>
+      <button id="btn-undo" class="btn ghost">Undo now</button>
+      <span id="countnum" class="countnum">--</span>
+    </div>
+  </section>
+
+  <!-- status tiles -->
+  <section class="tiles">
+    <div class="tile" id="tile-uplink">
+      <div class="tile-label">Uplink</div>
+      <div class="tile-value"><span class="dot" id="dot-uplink"></span><span id="val-uplink">…</span></div>
+      <div class="tile-sub" id="sub-uplink">&nbsp;</div>
+    </div>
+    <div class="tile" id="tile-vpn">
+      <div class="tile-label">VPN</div>
+      <div class="tile-value"><span class="dot" id="dot-vpn"></span><span id="val-vpn">…</span></div>
+      <div class="tile-sub" id="sub-vpn">&nbsp;</div>
+    </div>
+    <div class="tile" id="tile-cebulka">
+      <div class="tile-label">Cebulka</div>
+      <div class="tile-value"><span class="dot" id="dot-cebulka"></span><span id="val-cebulka">…</span></div>
+      <div class="tile-sub" id="sub-cebulka">&nbsp;</div>
+      <button id="ceb-toggle" class="switch hidden" role="switch" aria-checked="false" aria-label="Toggle cebulka"><span class="knob"></span></button>
+    </div>
+  </section>
+
+  <!-- uplink switch -->
+  <section class="block">
+    <h2>Switch uplink</h2>
+    <div class="uplinks">
+      <button class="big" data-mode="wifi"><span class="ic">📶</span>Wi-Fi</button>
+      <button class="big" data-mode="eth"><span class="ic">🔌</span>Ethernet</button>
+      <button class="big" data-mode="lte"><span class="ic">📡</span>LTE</button>
+    </div>
+    <p class="hint">Picking an uplink that has no connectivity will auto-revert after the countdown.</p>
+  </section>
+
+  <!-- wifi scan / join -->
+  <section class="block">
+    <div class="block-head">
+      <h2>Join a Wi-Fi network</h2>
+      <button id="btn-scan" class="btn small">Scan</button>
+    </div>
+    <ul id="scanlist" class="scanlist"><li class="muted">Press “Scan” to list nearby networks.</li></ul>
+
+    <form id="joinform" class="joinform hidden" autocomplete="off">
+      <div class="joinrow">
+        <label>SSID</label>
+        <input id="join-ssid" type="text" placeholder="network name" required>
+      </div>
+      <div class="joinrow">
+        <label>Password</label>
+        <input id="join-key" type="password" placeholder="(leave empty for open)">
+      </div>
+      <div class="joinrow actions">
+        <button type="submit" class="btn ok">Join (with rollback)</button>
+        <button type="button" id="join-cancel" class="btn ghost">Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <footer class="foot">
+    <span id="status-line" class="muted">connecting…</span>
+    <span class="muted">LAN-only · authorized use only</span>
+  </footer>
+
+</main>
+<script src="app.js"></script>
+</body>
+</html>

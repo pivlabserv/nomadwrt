@@ -1,0 +1,10 @@
+# Shell scripts and CGI endpoints run on OpenWrt (busybox ash): force LF.
+# A CRLF line ending breaks the shebang and `read` loops on the router.
+* text=auto eol=lf
+*.sh text eol=lf
+*.template text eol=lf
+*.conf text eol=lf
+panel/cgi-bin/* text eol=lf
+panel/init.d/* text eol=lf
+provision/* text eol=lf
+packages/* text eol=lf

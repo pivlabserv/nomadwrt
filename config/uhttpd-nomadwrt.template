@@ -1,0 +1,19 @@
+# ===========================================================================
+# Dedicated uhttpd instance for the nomadwrt panel.
+# provision-x86.sh creates this section via uci; shown here for reference.
+# ---------------------------------------------------------------------------
+# SECURITY: bound to the LAN address ONLY. Never add an uplink or VPN listen
+# address here — the panel runs as root and has no login in the MVP. Access
+# control = "reachable only from the trusted LAN". A token/login is the first
+# hardening step before exposing it any wider (see docs/ARCHITECTURE.md).
+# ===========================================================================
+
+config uhttpd 'nomadwrt'
+	list listen_http '__LAN_IP__:__PANEL_PORT__'
+	option home '/www/nomadwrt'
+	option cgi_prefix '/cgi-bin'
+	option script_timeout '120'
+	option network_timeout '60'
+	option max_requests '3'
+	option no_dirlists '1'
+	option redirect_https '0'

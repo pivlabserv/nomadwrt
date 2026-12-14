@@ -1,0 +1,36 @@
+# ---------------------------------------------------------------------------
+# nomadwrt — never commit secrets or local state
+# ---------------------------------------------------------------------------
+# The ONLY place real values live. Copy secrets.example -> secrets.local and
+# fill it in. secrets.local is git-ignored and must NEVER be pushed.
+secrets.local
+secrets.local.*
+*.secret
+
+# Real credential material (VPN, keys, certs)
+*.key
+*.pem
+*wg*.conf
+*proton*.conf
+*mullvad*.conf
+*wireguard*.conf
+netbird*.key
+*setup-key*
+
+# Device state / rollback snapshots / backups
+state/
+backups/
+*.rollback
+*.bak
+*.bak-*
+*.tar.gz
+*.7z
+
+# Anything explicitly marked as a real (non-template) config
+*.real
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*~

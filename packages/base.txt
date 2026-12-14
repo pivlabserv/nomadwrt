@@ -1,0 +1,32 @@
+# ===========================================================================
+# nomadwrt — base packages (OpenWrt 25.x, apk package manager)
+# Install:
+#   apk update
+#   apk add $(sed 's/#.*//' packages/base.txt)
+#
+# NOTE: flashing firmware WIPES installed packages. Re-run this after any
+# sysupgrade. Config files on the keep-list survive; packages do not.
+# ===========================================================================
+
+# web panel server
+uhttpd
+
+# VPN (WireGuard) — tunnel + fail-closed killswitch
+wireguard-tools
+kmod-wireguard
+
+# Wi-Fi scan / status for the panel
+iwinfo
+
+# firewall backend (usually present on 25.x; listed for completeness)
+nftables
+firewall4
+
+# --- not pinned here (operator / vendor specific) --------------------------
+# NetBird lifeline (out-of-band mesh access): install the vendor package,
+#   then:  netbird up --management-url <url> --setup-key <key>
+#
+# Onion transport (cebulka): operator-supplied package. See docs/CEBULKA.md.
+#   apk add <your-onion-pkg>      # and set CEBULKA_PKG in secrets.local
+#
+# Optional: luci  (full web admin, alongside the nomadwrt panel)

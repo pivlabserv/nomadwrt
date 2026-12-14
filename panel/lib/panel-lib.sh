@@ -1,0 +1,288 @@
+#!/bin/sh
+# ===========================================================================
+# nomadwrt — panel-lib.sh
+# Shared backend logic for the web panel (CGI) and the rollback daemon.
+# Pure busybox ash. No bashisms except `local` (supported by busybox ash).
+# Runs as root (uhttpd CGI / procd service). NEVER eval()s request input.
+# ===========================================================================
+
+PW_CONF="${PW_CONF:-/etc/nomadwrt/panel.conf}"
+[ -f "$PW_CONF" ] && . "$PW_CONF"
+
+# ---- defaults (overridden by panel.conf) ----------------------------------
+IFACE_WIFI="${IFACE_WIFI:-wwan}"
+IFACE_ETH="${IFACE_ETH:-wan}"
+IFACE_LTE="${IFACE_LTE:-wwan_lte}"
+DEV_WIFI="${DEV_WIFI:-phy1-sta0}"
+DEV_ETH="${DEV_ETH:-eth0}"
+DEV_LTE="${DEV_LTE:-wwan0}"
+STA_WIFI_SECTION="${STA_WIFI_SECTION:-wifinet_sta}"
+VPN_IFACE="${VPN_IFACE:-wgvpn}"
+CEBULKA_CMD="${CEBULKA_CMD:-cebulka}"
+ROLLBACK_TIMEOUT="${ROLLBACK_TIMEOUT:-90}"
+
+STATE="${PW_STATE:-/tmp/nomadwrt}"
+RB_DIR="$STATE/rollback"
+PENDING="$STATE/pending"
+LOGTAG="nomadwrt"
+
+mkdir -p "$STATE" "$RB_DIR" 2>/dev/null
+
+now() { date +%s; }
+log() { logger -t "$LOGTAG" "$*" 2>/dev/null; }
+
+gen_token() {
+	local t
+	t="$(head -c8 /dev/urandom 2>/dev/null | hexdump -e '8/1 "%02x"' 2>/dev/null)"
+	[ -z "$t" ] && t="$(cat /proc/sys/kernel/random/uuid 2>/dev/null | tr -d - | cut -c1-16)"
+	[ -z "$t" ] && t="t$(now)$$"
+	echo "$t"
+}
+
+# minimal JSON string escaper: backslash, quote, CR, TAB -> safe
+json_escape() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\r//g' -e 's/\t/ /g'; }
+jstr() { printf '%s' "$1" | json_escape; }
+
+# ---------------------------------------------------------------------------
+# STATUS
+# ---------------------------------------------------------------------------
+
+dev_is_up() {
+	# $1 = L2 device. up if operstate==up (or 'unknown' with an addr).
+	local d="$1" st
+	[ -n "$d" ] || return 1
+	st="$(cat "/sys/class/net/$d/operstate" 2>/dev/null)"
+	[ "$st" = "up" ] && return 0
+	return 1
+}
+
+active_uplink_dev() {
+	ip -4 route show default 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n1
+}
+
+active_uplink_key() {
+	# wifi|eth|lte|none  — map the main-table default route's device.
+	local dev
+	dev="$(active_uplink_dev)"
+	case "$dev" in
+		"$DEV_WIFI") echo wifi; return ;;
+		"$DEV_ETH")  echo eth;  return ;;
+		"$DEV_LTE")  echo lte;  return ;;
+	esac
+	# Fallback (e.g. default route is the VPN tunnel): first uplink that is up.
+	dev_is_up "$DEV_WIFI" && { echo wifi; return; }
+	dev_is_up "$DEV_ETH"  && { echo eth;  return; }
+	dev_is_up "$DEV_LTE"  && { echo lte;  return; }
+	echo none
+}
+
+vpn_status() {
+	# echoes: state(up|stale|down|absent) handshake_age_s
+	local line hs age
+	command -v wg >/dev/null 2>&1 || { echo "absent -1"; return; }
+	line="$(wg show "$VPN_IFACE" latest-handshakes 2>/dev/null | head -n1)"
+	[ -z "$line" ] && { echo "down -1"; return; }
+	hs="$(echo "$line" | awk '{print $NF}')"
+	case "$hs" in ''|0|*[!0-9]*) echo "down -1"; return ;; esac
+	age=$(( $(now) - hs ))
+	if [ "$age" -lt 200 ]; then echo "up $age"; else echo "stale $age"; fi
+}
+
+cebulka_status() {
+	# echoes: state(on|off|absent) ready(ready|notready|unknown)
+	local cmd out st rd
+	cmd="${CEBULKA_CMD%% *}"
+	command -v "$cmd" >/dev/null 2>&1 || { echo "absent unknown"; return; }
+	out="$($CEBULKA_CMD status 2>/dev/null)"
+	st=off; rd=unknown
+	echo "$out" | grep -qiE '(enable=1|mode:? *on|: *on( |$)|^on$| on$)' && st=on
+	echo "$out" | grep -qiE 'ready|100%|bootstrapped|dziala' && rd=ready
+	echo "$st $rd"
+}
+
+# ---------------------------------------------------------------------------
+# ROLLBACK ENGINE  (confirm-or-revert; travo-style safe apply)
+# A risky change snapshots config, applies, and arms a deadline. If the user
+# does not confirm in time (because the change cut them off), the daemon
+# restores the snapshot and connectivity returns to the last-good state.
+# ---------------------------------------------------------------------------
+
+snapshot_make() {
+	rm -rf "$RB_DIR"; mkdir -p "$RB_DIR"
+	cp /etc/config/network  "$RB_DIR/network"  2>/dev/null
+	cp /etc/config/wireless "$RB_DIR/wireless" 2>/dev/null
+	{
+		echo "ts=$(now)"
+		echo "active=$(active_uplink_key)"
+	} > "$RB_DIR/meta"
+}
+
+snapshot_restore() {
+	[ -f "$RB_DIR/network" ] || return 1
+	cp "$RB_DIR/network"  /etc/config/network  2>/dev/null
+	[ -f "$RB_DIR/wireless" ] && cp "$RB_DIR/wireless" /etc/config/wireless 2>/dev/null
+	/etc/init.d/network reload >/dev/null 2>&1
+	command -v wifi >/dev/null 2>&1 && wifi reload >/dev/null 2>&1
+	log "rollback: restored last-good network/wireless"
+	return 0
+}
+
+pending_token()    { [ -f "$PENDING" ] && sed -n 's/^token=//p' "$PENDING"; }
+pending_deadline() { [ -f "$PENDING" ] && sed -n 's/^deadline=//p' "$PENDING"; }
+pending_action()   { [ -f "$PENDING" ] && sed -n 's/^action=//p' "$PENDING"; }
+
+rollback_arm() {
+	# $1 token, $2 action label
+	local dl="$(( $(now) + ROLLBACK_TIMEOUT ))"
+	{
+		echo "token=$1"
+		echo "action=$2"
+		echo "deadline=$dl"
+	} > "$PENDING"
+	if [ -x /etc/init.d/nomadwrt-rollbackd ]; then
+		/etc/init.d/nomadwrt-rollbackd running 2>/dev/null \
+			|| /etc/init.d/nomadwrt-rollbackd start >/dev/null 2>&1
+	fi
+	log "rollback armed: action=$2 deadline=$dl (${ROLLBACK_TIMEOUT}s)"
+}
+
+rollback_confirm() {
+	# $1 token -> commit the change (discard snapshot, disarm)
+	[ -f "$PENDING" ] || return 0
+	[ "$1" = "$(pending_token)" ] || return 2
+	rm -f "$PENDING"; rm -rf "$RB_DIR"
+	log "change confirmed by user; rollback disarmed"
+	return 0
+}
+
+rollback_now() {
+	# immediate revert (user pressed 'undo')
+	snapshot_restore
+	rm -f "$PENDING"
+	log "manual rollback executed"
+}
+
+rollback_daemon() {
+	log "rollback daemon started (timeout ${ROLLBACK_TIMEOUT}s)"
+	while :; do
+		if [ -f "$PENDING" ]; then
+			local dl nowt
+			dl="$(pending_deadline)"; nowt="$(now)"
+			if [ -n "$dl" ] && [ "$nowt" -ge "$dl" ]; then
+				log "rollback deadline reached -> reverting"
+				snapshot_restore
+				rm -f "$PENDING"
+			fi
+		fi
+		sleep 3
+	done
+}
+
+# ---------------------------------------------------------------------------
+# ACTIONS
+# ---------------------------------------------------------------------------
+
+uplink_set() {
+	# $1 target: wifi|eth|lte  -> make it the exclusive uplink, armed w/ rollback
+	local target="$1" k ifc tok
+	case "$target" in wifi|eth|lte) : ;; *) echo ""; return 2 ;; esac
+	snapshot_make
+	tok="$(gen_token)"
+	for k in wifi eth lte; do
+		eval "ifc=\$IFACE_$(echo "$k" | tr a-z A-Z)"
+		[ -n "$ifc" ] || continue
+		if [ "$k" = "$target" ]; then
+			uci -q delete "network.$ifc.disabled"
+		else
+			uci set "network.$ifc.disabled=1"
+		fi
+	done
+	uci commit network
+	/etc/init.d/network reload >/dev/null 2>&1
+	rollback_arm "$tok" "uplink:$target"
+	echo "$tok"
+}
+
+wifi_scan_json() {
+	# emits a JSON array of visible networks on the Wi-Fi uplink radio
+	local out
+	if command -v iwinfo >/dev/null 2>&1; then
+		out="$(iwinfo "$DEV_WIFI" scan 2>/dev/null)"
+	elif command -v iw >/dev/null 2>&1; then
+		out="$(iw dev "$DEV_WIFI" scan 2>/dev/null)"
+	fi
+	[ -z "$out" ] && { echo '[]'; return; }
+	printf '['
+	echo "$out" | awk '
+		/ESSID: "/ { line=$0; sub(/.*ESSID: "/,"",line); sub(/".*/,"",line); essid=line; have=1 }
+		/Signal:/  { s=$0; sub(/.*Signal: /,"",s); sub(/ dBm.*/,"",s); sig=s }
+		/Encryption:/ {
+			e=$0; sub(/.*Encryption: /,"",e); enc=e;
+			if (have) {
+				gsub(/\\/,"\\\\",essid); gsub(/"/,"\\\"",essid);
+				gsub(/\\/,"\\\\",enc);   gsub(/"/,"\\\"",enc);
+				printf "%s{\"ssid\":\"%s\",\"signal\":\"%s\",\"enc\":\"%s\"}", (n++?",":""), essid, sig, enc;
+				have=0
+			}
+		}'
+	printf ']'
+}
+
+wifi_join() {
+	# $1 ssid, $2 key (empty = open). Values go ONLY into uci set (no eval).
+	local ssid="$1" key="$2" sec="$STA_WIFI_SECTION" tok
+	[ -n "$ssid" ] || { echo ""; return 2; }
+	snapshot_make
+	tok="$(gen_token)"
+	uci set "wireless.$sec.ssid=$ssid"
+	if [ -n "$key" ]; then
+		uci set "wireless.$sec.encryption=psk2"
+		uci set "wireless.$sec.key=$key"
+	else
+		uci set "wireless.$sec.encryption=none"
+		uci -q delete "wireless.$sec.key"
+	fi
+	uci -q delete "wireless.$sec.disabled"
+	uci commit wireless
+	if command -v wifi >/dev/null 2>&1; then wifi reload >/dev/null 2>&1; else /etc/init.d/network reload >/dev/null 2>&1; fi
+	rollback_arm "$tok" "wifi-join:$ssid"
+	echo "$tok"
+}
+
+cebulka_set() {
+	# $1 = on|off -> toggle the onion transport via the wrapper; echo new state.
+	# Not wrapped in the rollback engine: the wrapper changes nftables redirects
+	# and the onion service, not network/wireless config. The panel stays on the
+	# LAN regardless, so turning it off again is a one-click undo.
+	local cmd="${CEBULKA_CMD%% *}"
+	case "$1" in on|off) : ;; *) echo "bad"; return 2 ;; esac
+	command -v "$cmd" >/dev/null 2>&1 || { echo "absent"; return 3; }
+	$CEBULKA_CMD "$1" >/dev/null 2>&1
+	log "cebulka set $1"
+	cebulka_status | awk '{print $1}'
+}
+
+status_json() {
+	local up vpn_state vpn_age ceb_state ceb_ready pend p_action p_remain p_dl p_tok
+	up="$(active_uplink_key)"
+	set -- $(vpn_status);     vpn_state="$1"; vpn_age="$2"
+	set -- $(cebulka_status); ceb_state="$1"; ceb_ready="$2"
+	pend=false; p_action=""; p_remain=-1; p_dl=""; p_tok=""
+	if [ -f "$PENDING" ]; then
+		pend=true
+		p_action="$(pending_action)"; p_dl="$(pending_deadline)"; p_tok="$(pending_token)"
+		if [ -n "$p_dl" ]; then p_remain=$(( p_dl - $(now) )); [ "$p_remain" -lt 0 ] && p_remain=0; fi
+	fi
+	printf '{'
+	printf '"uplink":"%s",' "$up"
+	printf '"uplink_dev":"%s",' "$(jstr "$(active_uplink_dev)")"
+	printf '"vpn":"%s","vpn_age":%s,' "$vpn_state" "${vpn_age:--1}"
+	printf '"cebulka":"%s","cebulka_ready":"%s",' "$ceb_state" "$ceb_ready"
+	printf '"timeout":%s,' "$ROLLBACK_TIMEOUT"
+	printf '"pending":%s' "$pend"
+	if [ "$pend" = true ]; then
+		printf ',"pending_action":"%s","pending_remaining":%s,"pending_token":"%s"' \
+			"$(jstr "$p_action")" "$p_remain" "$p_tok"
+	fi
+	printf '}'
+}
