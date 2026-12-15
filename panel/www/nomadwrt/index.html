@@ -186,21 +186,14 @@
     </div>
   </section>
 
-  <!-- access point -->
+  <!-- access point management -->
   <section class="block">
-    <h2>Access point (your Wi-Fi)</h2>
-    <div class="rows">
-      <div class="row">
-        <div class="row-k">2.4 GHz</div>
-        <div class="row-v"><span id="val-ssid24" class="mono">&hellip;</span></div>
-        <span></span>
-      </div>
-      <div class="row">
-        <div class="row-k">5 GHz</div>
-        <div class="row-v"><span id="val-ssid5" class="mono">&hellip;</span></div>
-        <span></span>
-      </div>
+    <div class="block-head">
+      <h2>Access point (your Wi-Fi)</h2>
+      <button id="btn-aps" class="btn small">Refresh</button>
     </div>
+    <div id="aplist" class="aplist"><div class="muted small">loading access points&hellip;</div></div>
+    <p class="hint">Edits reload the radio and apply with auto-rollback &mdash; confirm within the countdown or they revert. Editing the AP you are connected to over Wi-Fi will drop you; do it over Ethernet to make it stick.</p>
   </section>
 
   <!-- mesh & P2P overlays -->

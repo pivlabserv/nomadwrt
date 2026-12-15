@@ -52,8 +52,10 @@ gen_token() {
 	echo "$t"
 }
 
-# minimal JSON string escaper: backslash, quote, CR, TAB -> safe
-json_escape() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\r//g' -e 's/\t/ /g'; }
+# JSON string escaper: strip ALL control bytes (0x00-0x1F) so a value can never
+# inject a raw control char (e.g. an SSID with a newline) that would make the
+# API emit invalid JSON and blind the panel; then escape backslash and quote.
+json_escape() { tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 jstr() { printf '%s' "$1" | json_escape; }
 
 # ---------------------------------------------------------------------------
@@ -219,10 +221,16 @@ uplink_set() {
 }
 
 wifi_scan_json() {
-	# emits a JSON array of visible networks on the Wi-Fi uplink radio
-	local out
+	# emits a JSON array of visible networks on the Wi-Fi uplink radio.
+	# single-radio AP+STA scans are flaky (an off-channel scan is restricted
+	# while an AP runs on the same radio), so retry a few times before giving up.
+	local out i=0
 	if command -v iwinfo >/dev/null 2>&1; then
-		out="$(iwinfo "$DEV_WIFI" scan 2>/dev/null)"
+		while [ "$i" -lt 4 ]; do
+			out="$(iwinfo "$DEV_WIFI" scan 2>/dev/null)"
+			echo "$out" | grep -q 'ESSID' && break
+			i=$((i+1)); sleep 1
+		done
 	elif command -v iw >/dev/null 2>&1; then
 		out="$(iw dev "$DEV_WIFI" scan 2>/dev/null)"
 	fi
@@ -234,6 +242,7 @@ wifi_scan_json() {
 		/Encryption:/ {
 			e=$0; sub(/.*Encryption: /,"",e); enc=e;
 			if (have) {
+				gsub(/[[:cntrl:]]/,"",essid); gsub(/[[:cntrl:]]/,"",enc);
 				gsub(/\\/,"\\\\",essid); gsub(/"/,"\\\"",essid);
 				gsub(/\\/,"\\\\",enc);   gsub(/"/,"\\\"",enc);
 				printf "%s{\"ssid\":\"%s\",\"signal\":\"%s\",\"enc\":\"%s\"}", (n++?",":""), essid, sig, enc;
@@ -261,6 +270,50 @@ wifi_join() {
 	uci commit wireless
 	if command -v wifi >/dev/null 2>&1; then wifi reload >/dev/null 2>&1; else /etc/init.d/network reload >/dev/null 2>&1; fi
 	rollback_arm "$tok" "wifi-join:$ssid"
+	echo "$tok"
+}
+
+wifi_aps_json() {
+	# AP wifi-ifaces as JSON: [{section,device,band,ssid,channel,enc,disabled}]
+	local sec dev band ssid ch enc dis first=1
+	printf '['
+	for sec in $(uci -q show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)=wifi-iface$/\1/p'); do
+		case "$sec" in @*) continue ;; esac   # skip anonymous sections (can't be saved)
+		[ "$(uci -q get wireless.$sec.mode)" = "ap" ] || continue
+		dev="$(uci -q get wireless.$sec.device)"
+		band="$(uci -q get wireless.$dev.band)"; [ -n "$band" ] || band="$(uci -q get wireless.$dev.hwmode)"
+		ssid="$(uci -q get wireless.$sec.ssid)"
+		ch="$(uci -q get wireless.$dev.channel)"
+		enc="$(uci -q get wireless.$sec.encryption)"
+		dis="$(uci -q get wireless.$sec.disabled)"; [ "$dis" = 1 ] && dis=true || dis=false
+		[ "$first" = 1 ] || printf ','
+		first=0
+		printf '{"section":"%s","device":"%s","band":"%s","ssid":"%s","channel":"%s","enc":"%s","disabled":%s}' \
+			"$(jstr "$sec")" "$(jstr "$dev")" "$(jstr "$band")" "$(jstr "$ssid")" "$(jstr "$ch")" "$(jstr "$enc")" "$dis"
+	done
+	printf ']'
+}
+
+wifi_ap_set() {
+	# $1 section, $2 ssid, $3 key(empty=keep), $4 channel(empty=keep), $5 disabled(0|1|empty=keep)
+	# rollback-wrapped: a radio reload can drop clients / your own uplink.
+	local sec="$1" ssid="$2" key="$3" ch="$4" dis="$5" dev tok
+	[ -n "$sec" ] || { echo ""; return 2; }
+	case "$sec" in *[!a-zA-Z0-9_]*) echo ""; return 2 ;; esac
+	[ "$(uci -q get "wireless.$sec.mode")" = "ap" ] || { echo ""; return 2; }
+	dev="$(uci -q get "wireless.$sec.device")"
+	snapshot_make
+	tok="$(gen_token)"
+	[ -n "$ssid" ] && uci set "wireless.$sec.ssid=$ssid"
+	if [ -n "$key" ]; then
+		uci set "wireless.$sec.encryption=psk2"
+		uci set "wireless.$sec.key=$key"
+	fi
+	[ -n "$ch" ] && [ -n "$dev" ] && uci set "wireless.$dev.channel=$ch"
+	case "$dis" in 1) uci set "wireless.$sec.disabled=1" ;; 0) uci -q delete "wireless.$sec.disabled" ;; esac
+	uci commit wireless
+	if command -v wifi >/dev/null 2>&1; then wifi reload >/dev/null 2>&1; else /etc/init.d/network reload >/dev/null 2>&1; fi
+	rollback_arm "$tok" "wifi-ap:$sec"
 	echo "$tok"
 }
 

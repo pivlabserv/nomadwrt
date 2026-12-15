@@ -50,7 +50,7 @@
     var url = API + "?action=" + encodeURIComponent(action);
     var opts = { method: method || "GET", cache: "no-store" };
     if (method === "POST") {
-      opts.headers = { "Content-Type": "application/x-www-form-urlencoded" };
+      opts.headers = { "Content-Type": "application/x-www-form-urlencoded", "X-NW-CSRF": "1" };
       opts.body = body ? new URLSearchParams(body).toString() : "";
     }
     return fetch(url, opts).then(function (r) { return r.json(); });
@@ -339,7 +339,7 @@
     api("wifi_scan").then(function (res) {
       btn.disabled = false; btn.textContent = "Scan";
       var nets = (res && res.networks) || [];
-      if (!nets.length) { list.innerHTML = '<li class="muted">No networks found.</li>'; return; }
+      if (!nets.length) { list.innerHTML = '<li class="muted">No networks found &mdash; scanning is limited while the 2.4 GHz AP is active; press Scan again.</li>'; return; }
       nets.sort(function (a, b) { return parseInt(a.signal, 10) < parseInt(b.signal, 10) ? 1 : -1; });
       list.innerHTML = "";
       nets.forEach(function (n) {
@@ -371,6 +371,64 @@
       window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
       local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "Wi-Fi join → " + ssid };
       $("joinform").classList.add("hidden"); showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
+    });
+  }
+
+  /* ---- wifi AP management ---- */
+  function loadAps() {
+    var box = $("aplist"); if (!box) return;
+    api("wifi_aps").then(function (aps) {
+      if (!aps || !aps.length) { box.innerHTML = '<div class="muted small">No access points configured.</div>'; return; }
+      box.innerHTML = "";
+      aps.forEach(function (ap) { box.appendChild(apCard(ap)); });
+    }).catch(function () { box.innerHTML = '<div class="muted small">Could not load access points.</div>'; });
+  }
+  function apCard(ap) {
+    var bb = String(ap.band || "");
+    var band = /^6|6g/.test(bb) ? "6 GHz"
+      : ((/^5|^11a|5g/.test(bb) || parseInt(ap.channel, 10) >= 32) ? "5 GHz" : "2.4 GHz");
+    var w = document.createElement("div"); w.className = "apcard";
+    w.innerHTML =
+      '<div class="aphead"><span class="apband">' + band + '</span>' +
+      '<label class="apen"><input type="checkbox" class="ap-enabled"> enabled</label></div>' +
+      '<div class="aprow"><label>SSID</label><input class="ap-ssid" type="text" maxlength="32"></div>' +
+      '<div class="aprow"><label>Password</label><input class="ap-key" type="password" placeholder="blank keeps current" autocomplete="new-password"></div>' +
+      '<div class="aprow two"><div><label>Channel</label><input class="ap-ch" type="text" inputmode="numeric"></div>' +
+      '<div class="apenc muted small"></div></div>' +
+      '<div class="aprow actions"><button class="btn ok ap-save">Save (with rollback)</button></div>';
+    w.querySelector(".ap-enabled").checked = !ap.disabled;
+    w.querySelector(".ap-ssid").value = ap.ssid || "";
+    w.querySelector(".ap-ch").value = ap.channel || "";
+    w.querySelector(".apenc").textContent = ap.enc || "";
+    w.querySelector(".ap-save").addEventListener("click", function () { saveAp(ap, w); });
+    return w;
+  }
+  function saveAp(ap, w) {
+    var ssid = w.querySelector(".ap-ssid").value.replace(/^\s+|\s+$/g, "");
+    var key = w.querySelector(".ap-key").value;
+    var ch = w.querySelector(".ap-ch").value.replace(/^\s+|\s+$/g, "");
+    var enabled = w.querySelector(".ap-enabled").checked;
+    if (!ssid) { setStatus("SSID cannot be empty"); return; }
+    if (/[\x00-\x1f]/.test(ssid)) { setStatus("SSID: no control characters"); return; }
+    if (key && (key.length < 8 || key.length > 63)) { setStatus("password must be 8–63 characters"); return; }
+    if (ch && ch !== "auto" && !/^[0-9]+$/.test(ch)) { setStatus("channel must be a number (or 'auto')"); return; }
+    var body = { section: ap.section, ssid: ssid, channel: ch, disabled: enabled ? "0" : "1" };
+    if (key) body.key = key;
+    var btn = w.querySelector(".ap-save"); btn.disabled = true; btn.textContent = "Saving…";
+    setStatus("updating Wi-Fi AP…");
+    api("wifi_ap_set", "POST", body).then(function (res) {
+      btn.disabled = false; btn.textContent = "Save (with rollback)";
+      if (res && res.ok) {
+        w.querySelector(".ap-key").value = "";
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "Wi-Fi AP → " + ssid };
+        showBanner(local.action); tick(); refresh();
+      } else { setStatus("AP update failed: " + ((res && res.error) || "unknown")); }
+    }).catch(function () {
+      btn.disabled = false; btn.textContent = "Save (with rollback)";
+      window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
+      local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "Wi-Fi AP → " + ssid };
+      showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
     });
   }
 
@@ -408,6 +466,8 @@
     onClick("t-wifi", openWifiMenu);
     onClick("t-lte", function () { connectUplink("lte"); });
     onClick("t-tether", function () { connectUplink("tether"); });
+    var apb = $("btn-aps"); if (apb) apb.addEventListener("click", loadAps);
+    loadAps();
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 

@@ -72,6 +72,11 @@ body_get() {
 	done
 }
 
+# CSRF guard: mutating actions are POST. Require a custom header the browser can
+# only attach to a same-origin request (a cross-site <form> POST cannot), so a
+# malicious page on the LAN cannot drive the panel. The frontend sets it on POST.
+if [ "$METHOD" = "POST" ] && [ -z "${HTTP_X_NW_CSRF:-}" ]; then err 403 "missing X-NW-CSRF header"; fi
+
 ACTION="$(qs_get action)"
 
 case "$ACTION" in
@@ -81,6 +86,31 @@ case "$ACTION" in
 
 	wifi_scan)
 		send 200 "{\"networks\":$(wifi_scan_json)}"
+		;;
+
+	wifi_aps)
+		send 200 "$(wifi_aps_json)"
+		;;
+
+	wifi_ap_set)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		sec="$(body_get section)"; [ -n "$sec" ] || err 400 "section required"
+		case "$sec" in *[!a-zA-Z0-9_]*) err 400 "bad section" ;; esac
+		assid="$(body_get ssid)"; akey="$(body_get key)"; ach="$(body_get channel)"; adis="$(body_get disabled)"
+		[ -n "$assid" ] || err 400 "ssid required"
+		[ "${#assid}" -le 32 ] || err 400 "ssid too long (max 32)"
+		[ "$(printf %s "$assid" | tr -d '\000-\037')" = "$assid" ] || err 400 "ssid: no control characters"
+		if [ -n "$akey" ]; then
+			[ "${#akey}" -ge 8 ]  || err 400 "password must be at least 8 chars"
+			[ "${#akey}" -le 63 ] || err 400 "password too long (max 63)"
+		fi
+		if [ -n "$ach" ] && [ "$ach" != auto ]; then
+			case "$ach" in *[!0-9]*) err 400 "channel must be a number" ;; esac
+			{ [ "$ach" -ge 1 ] && [ "$ach" -le 196 ]; } || err 400 "channel out of range (1-196)"
+		fi
+		tok="$(wifi_ap_set "$sec" "$assid" "$akey" "$ach" "$adis")"
+		[ -n "$tok" ] || err 500 "ap update failed"
+		send 200 "{\"ok\":true,\"token\":\"$tok\",\"timeout\":$ROLLBACK_TIMEOUT}"
 		;;
 
 	uplink)
