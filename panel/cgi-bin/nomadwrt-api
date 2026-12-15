@@ -119,15 +119,15 @@ case "$ACTION" in
 		send 200 '{"ok":true,"reverted":true}'
 		;;
 
-	cebulka)
+	onion)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
 		stt="$(body_get state)"; [ -n "$stt" ] || stt="$(qs_get state)"
 		case "$stt" in on|off) : ;; *) err 400 "bad state" ;; esac
-		new="$(cebulka_set "$stt")"
+		new="$(onion_set "$stt")"
 		case "$new" in
-			absent) err 409 "cebulka not available" ;;
-			bad|'') err 500 "cebulka toggle failed" ;;
-			*) send 200 "{\"ok\":true,\"cebulka\":\"$new\"}" ;;
+			absent) err 409 "onion not available" ;;
+			bad|'') err 500 "onion toggle failed" ;;
+			*) send 200 "{\"ok\":true,\"onion\":\"$new\"}" ;;
 		esac
 		;;
 

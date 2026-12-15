@@ -2,7 +2,7 @@
 # ===========================================================================
 # nomadwrt — install-panel.sh
 # Installs ONLY the web panel onto an EXISTING OpenWrt box. Safe: it does NOT
-# touch your network, firewall, VPN, killswitch, cebulka or break-glass. Use
+# touch your network, firewall, VPN, killswitch, onion or break-glass. Use
 # this to bring up and test the panel on a router that already works.
 #
 # RUN ON THE ROUTER, from a copy of this repo:
@@ -29,7 +29,7 @@ command -v uhttpd >/dev/null 2>&1 || echo "   note: uhttpd binary not found yet 
 IFACE_WIFI="wwan"; IFACE_ETH="wan"; IFACE_LTE="wwan_lte"
 DEV_WIFI="phy1-sta0"; DEV_ETH="eth0"; DEV_LTE="wwan0"; DEV_TETHER="usb0"; IFACE_TETHER="tethering"
 STA_WIFI_SECTION="wifinet_sta"; VPN_IFACE="wgvpn"; VPN_DNS=""
-CEBULKA_CMD="cebulka"; PANEL_PORT="8080"; ROLLBACK_TIMEOUT="90"; LAN_IP=""
+ONION_CMD="onion"; PANEL_PORT="8080"; ROLLBACK_TIMEOUT="90"; LAN_IP=""
 AP_IFACE_24=""; AP_IFACE_5=""; KS_CHAIN="pw_killswitch_fwd"
 LIFELINE_IFACE="wt0"; TS_IFACE="tailscale0"; LAB_WG_IFACE="wg_lab"
 LAN_RULE_SECTION="rule_lan100"; PORTAL_CHECK_URL="http://connectivitycheck.gstatic.com/generate_204"
@@ -79,7 +79,7 @@ DEV_TETHER="$DEV_TETHER"
 IFACE_TETHER="$IFACE_TETHER"
 STA_WIFI_SECTION="$STA_WIFI_SECTION"
 VPN_IFACE="$VPN_IFACE"
-CEBULKA_CMD="$CEBULKA_CMD"
+ONION_CMD="$ONION_CMD"
 PANEL_PORT="$PANEL_PORT"
 ROLLBACK_TIMEOUT="$ROLLBACK_TIMEOUT"
 VPN_DNS="$VPN_DNS"

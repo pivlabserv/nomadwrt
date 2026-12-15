@@ -1,19 +1,20 @@
 #!/bin/sh
 # ===========================================================================
-# nomadwrt — provision-x86.sh
+# nomadwrt - provision-x86.sh
 # Generic bring-up of a portable OpenWrt x86 travel router on a CLEAN box.
-# A cleaned, secret-free descendant of a hardened-fleet provisioning pattern.
+# A secret-free REFERENCE design (standard VPN-router best practice, not a
+# drop-in config). Review and ADAPT every section to your hardware / threat model.
 #
 # WHAT IT DOES (in a deliberately safe order):
 #   lifeline + break-glass FIRST, THEN the VPN killswitch. (Installing the
 #   WireGuard proto restarts netifd, which can bounce the AP radios; without a
-#   lifeline that means lockout. Learned the hard way — do not reorder.)
+#   lifeline that means lockout, so do not reorder.)
 #
 #   [0] load + validate secrets      [7]  IPv6 fully off
 #   [1] sanity / detect uplink       [8]  nftables killswitch (L2) + TTL
 #   [2] backup current config        [9]  break-glass mgmt port (pinned by MAC)
 #   [3] NetBird lifeline             [10] web panel install
-#   [4] WireGuard VPN (wgvpn)        [11] cebulka note (onion transport)
+#   [4] WireGuard VPN (wgvpn)        [11] onion note (onion transport)
 #   [5] policy routing tab100        [12] keep-list -> sysupgrade.conf
 #   [6] firewall + DNS-lock          [13] apply (foreground) + verify
 #
@@ -23,7 +24,7 @@
 #   cd /root/nomadwrt && sh provision/provision-x86.sh
 #
 # Idempotent. Review every section against your hardware before first run.
-# AUTHORIZED USE ONLY — your own device / lab.
+# AUTHORIZED USE ONLY - your own device / lab.
 # ===========================================================================
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,7 +44,7 @@ case "${VPN_PRIVKEY:-}"      in ''|CHANGE_ME*) stop "VPN_PRIVKEY not set (secret
 case "${VPN_PEER_PUBKEY:-}"  in ''|CHANGE_ME*) stop "VPN_PEER_PUBKEY not set";; esac
 case "${VPN_ENDPOINT_HOST:-}" in ''|CHANGE_ME*) stop "VPN_ENDPOINT_HOST not set";; esac
 case "${LAN_IP:-}"           in '') stop "LAN_IP not set";; esac
-case "${BREAKGLASS_MAC:-}"   in ''|00:00:00:00:00:00) echo "   WARN: BREAKGLASS_MAC unset — break-glass section will be skipped";; esac
+case "${BREAKGLASS_MAC:-}"   in ''|00:00:00:00:00:00) echo "   WARN: BREAKGLASS_MAC unset - break-glass section will be skipped";; esac
 
 # defaults
 VPN_IFACE="${VPN_IFACE:-wgvpn}"
@@ -56,7 +57,7 @@ PANEL_PORT="${PANEL_PORT:-8080}"
 # [1] sanity / detect uplink
 # ---------------------------------------------------------------------------
 echo "-- [1] sanity"
-grep -qiE 'x86' /etc/openwrt_release 2>/dev/null || echo "   note: /etc/openwrt_release doesn't say x86 — continuing anyway"
+grep -qiE 'x86' /etc/openwrt_release 2>/dev/null || echo "   note: /etc/openwrt_release doesn't say x86 - continuing anyway"
 echo "   $(grep -o 'OpenWrt [0-9.]*' /etc/openwrt_release 2>/dev/null | head -1)  lan=$LAN_IP"
 UP="$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)"
 echo "   current uplink dev: ${UP:-none}   killswitch devs: {$DEV_WIFI,$DEV_ETH,$DEV_LTE}"
@@ -76,8 +77,8 @@ echo "-- [2] backup: /etc/config/*.bak-preprov-$TS"
 echo "-- [3] NetBird lifeline"
 if command -v netbird >/dev/null 2>&1; then
 	case "${NETBIRD_SETUP_KEY:-}" in
-		''|CHANGE_ME*) echo "   netbird present but NETBIRD_SETUP_KEY unset — run 'netbird up' manually";;
-		*) netbird up --management-url "$NETBIRD_MGMT_URL" --setup-key "$NETBIRD_SETUP_KEY" || echo "   netbird up failed — check key/url";;
+		''|CHANGE_ME*) echo "   netbird present but NETBIRD_SETUP_KEY unset - run 'netbird up' manually";;
+		*) netbird up --management-url "$NETBIRD_MGMT_URL" --setup-key "$NETBIRD_SETUP_KEY" || echo "   netbird up failed - check key/url";;
 	esac
 else
 	echo "   netbird not installed. apk add netbird (or vendor package), then 'netbird up'."
@@ -105,7 +106,7 @@ uci -q delete network.vpn_peer.allowed_ips
 uci add_list network.vpn_peer.allowed_ips='0.0.0.0/0'
 
 # ---------------------------------------------------------------------------
-# [5] policy routing — fail-closed table 100 (LAN clients -> tunnel or blackhole)
+# [5] policy routing - fail-closed table 100 (LAN clients -> tunnel or blackhole)
 # ---------------------------------------------------------------------------
 echo "-- [5] policy routing (tab100 fail-closed)"
 uci -q delete network.rule_lan100
@@ -260,21 +261,21 @@ esac
 # [10] web panel
 # ---------------------------------------------------------------------------
 echo "-- [10] web panel"
-sh "$REPO/provision/install-panel.sh" || echo "   panel install reported an issue — check output above"
+sh "$REPO/provision/install-panel.sh" || echo "   panel install reported an issue - check output above"
 
 # ---------------------------------------------------------------------------
-# [11] cebulka (onion transport) — operator-supplied package; not shipped here
+# [11] onion (onion transport) - operator-supplied package; not shipped here
 # ---------------------------------------------------------------------------
-echo "-- [11] cebulka note"
-case "${CEBULKA_PKG:-}" in
-	''|CHANGE_ME*) echo "   cebulka disabled (no CEBULKA_PKG). The panel hides the tile.";;
-	*) command -v "${CEBULKA_CMD%% *}" >/dev/null 2>&1 \
-		&& echo "   cebulka wrapper present." \
-		|| echo "   install the onion package:  apk add $CEBULKA_PKG   (then add your 'cebulka' on/off/status wrapper)";;
+echo "-- [11] onion note"
+case "${ONION_PKG:-}" in
+	''|CHANGE_ME*) echo "   onion disabled (no ONION_PKG). The panel hides the tile.";;
+	*) command -v "${ONION_CMD%% *}" >/dev/null 2>&1 \
+		&& echo "   onion wrapper present." \
+		|| echo "   install the onion package:  apk add $ONION_PKG   (then add your 'onion' on/off/status wrapper)";;
 esac
 
 # ---------------------------------------------------------------------------
-# [12] keep-list -> survive sysupgrade (packages are NOT kept — reinstall)
+# [12] keep-list -> survive sysupgrade (packages are NOT kept - reinstall)
 # ---------------------------------------------------------------------------
 echo "-- [12] keep-list"
 for p in /etc/nftables.d/10-ttl-normalize.nft /etc/nftables.d/20-killswitch.nft \

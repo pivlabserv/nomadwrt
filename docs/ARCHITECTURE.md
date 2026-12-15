@@ -51,7 +51,7 @@ The UI talks to one endpoint with a stable, tiny JSON contract:
 
 | action        | method | params        | returns |
 |---------------|--------|---------------|---------|
-| `status`      | GET    | —             | `{uplink,vpn,cebulka,pending,...}` |
+| `status`      | GET    | —             | `{uplink,vpn,onion,pending,...}` |
 | `uplink`      | POST   | `mode`        | `{ok,token,timeout}` |
 | `wifi_scan`   | GET    | —             | `{networks:[{ssid,signal,enc}]}` |
 | `wifi_join`   | POST   | `ssid,key`    | `{ok,token,timeout}` |

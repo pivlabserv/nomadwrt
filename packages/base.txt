@@ -41,7 +41,7 @@ tailscale
 # NetBird lifeline (out-of-band mesh access): install the vendor package,
 #   then:  netbird up --management-url <url> --setup-key <key>
 #
-# Onion transport (cebulka): operator-supplied package. See docs/CEBULKA.md.
-#   apk add <your-onion-pkg>      # and set CEBULKA_PKG in secrets.local
+# Onion transport (Tor): operator-supplied package. See docs/ONION.md.
+#   apk add <your-onion-pkg>      # and set ONION_PKG in secrets.local
 #
 # Optional: luci  (full web admin, alongside the nomadwrt panel)

@@ -20,7 +20,7 @@ DEV_TETHER="${DEV_TETHER:-usb0}"
 IFACE_TETHER="${IFACE_TETHER:-tethering}"
 STA_WIFI_SECTION="${STA_WIFI_SECTION:-wifinet_sta}"
 VPN_IFACE="${VPN_IFACE:-wgvpn}"
-CEBULKA_CMD="${CEBULKA_CMD:-cebulka}"
+ONION_CMD="${ONION_CMD:-onion}"
 ROLLBACK_TIMEOUT="${ROLLBACK_TIMEOUT:-90}"
 VPN_DNS="${VPN_DNS:-}"
 AP_IFACE_24="${AP_IFACE_24:-}"
@@ -103,12 +103,12 @@ vpn_status() {
 	if [ "$age" -lt 200 ]; then echo "up $age"; else echo "stale $age"; fi
 }
 
-cebulka_status() {
+onion_status() {
 	# echoes: state(on|off|absent) ready(ready|notready|unknown)
 	local cmd out st rd
-	cmd="${CEBULKA_CMD%% *}"
+	cmd="${ONION_CMD%% *}"
 	command -v "$cmd" >/dev/null 2>&1 || { echo "absent unknown"; return; }
-	out="$($CEBULKA_CMD status 2>/dev/null)"
+	out="$($ONION_CMD status 2>/dev/null)"
 	st=off; rd=unknown
 	echo "$out" | grep -qiE '(enable=1|mode:? *on|: *on( |$)|^on$| on$)' && st=on
 	echo "$out" | grep -qiE 'ready|100%|bootstrapped|dziala' && rd=ready
@@ -264,17 +264,17 @@ wifi_join() {
 	echo "$tok"
 }
 
-cebulka_set() {
+onion_set() {
 	# $1 = on|off -> toggle the onion transport via the wrapper; echo new state.
 	# Not wrapped in the rollback engine: the wrapper changes nftables redirects
 	# and the onion service, not network/wireless config. The panel stays on the
 	# LAN regardless, so turning it off again is a one-click undo.
-	local cmd="${CEBULKA_CMD%% *}"
+	local cmd="${ONION_CMD%% *}"
 	case "$1" in on|off) : ;; *) echo "bad"; return 2 ;; esac
 	command -v "$cmd" >/dev/null 2>&1 || { echo "absent"; return 3; }
-	$CEBULKA_CMD "$1" >/dev/null 2>&1
-	log "cebulka set $1"
-	cebulka_status | awk '{print $1}'
+	$ONION_CMD "$1" >/dev/null 2>&1
+	log "onion set $1"
+	onion_status | awk '{print $1}'
 }
 
 # ---------------------------------------------------------------------------
@@ -472,10 +472,10 @@ vpn_reconnect() {
 }
 
 status_json() {
-	local up updev vpn_state vpn_age cebulka_state cebulka_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
+	local up updev vpn_state vpn_age onion_state onion_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
 	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"
 	set -- $(vpn_status);      vpn_state="$1"; vpn_age="$2"
-	set -- $(cebulka_status);  cebulka_state="$1"; cebulka_ready="$2"
+	set -- $(onion_status);  onion_state="$1"; onion_ready="$2"
 	set -- $(link_status "$LIFELINE_IFACE"); nb_state="$1"; nb_ip="$2"
 	set -- $(link_status "$TS_IFACE");        ts_state="$1"; ts_ip="$2"
 	set -- $(link_status "$LAB_WG_IFACE");     lab_state="$1"; lab_ip="$2"
@@ -490,7 +490,7 @@ status_json() {
 	printf '"ip_wifi":"%s","ip_eth":"%s","ip_lte":"%s","ip_tether":"%s",' \
 		"$(jstr "$(dev_ipv4 "$DEV_WIFI")")" "$(jstr "$(dev_ipv4 "$DEV_ETH")")" "$(jstr "$(dev_ipv4 "$DEV_LTE")")" "$(jstr "$(dev_ipv4 "$DEV_TETHER")")"
 	printf '"vpn":"%s","vpn_age":%s,' "$vpn_state" "${vpn_age:--1}"
-	printf '"cebulka":"%s","cebulka_ready":"%s",' "$cebulka_state" "$cebulka_ready"
+	printf '"onion":"%s","onion_ready":"%s",' "$onion_state" "$onion_ready"
 	printf '"ipv6":"%s",' "$(ipv6_status)"
 	printf '"dns":"%s","dns_locked":%s,' "$(jstr "$(dns_upstream)")" "$(dns_locked)"
 	printf '"ks_active":%s,' "$(ks_active)"

@@ -62,7 +62,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .btn.ok:hover{background:var(--accent2)}
 .btn.ghost{background:transparent}
 
-/* cebulka on/off switch (in the status tile) */
+/* onion on/off switch (in the status tile) */
 .switch{position:relative;width:40px;height:22px;border-radius:12px;border:1px solid var(--line);
   background:var(--panel2);cursor:pointer;padding:0;margin-top:8px;transition:background .15s,border-color .15s}
 .switch .knob{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;

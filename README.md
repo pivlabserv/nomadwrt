@@ -74,7 +74,7 @@ config/       generic /etc/config templates (placeholders, NO secrets)
 packages/     apk package lists: base.txt + pentest.txt
 provision/    install-panel.sh (panel) · install-diag.sh (logging + watchdog)
               · provision-x86.sh (full bring-up)
-docs/         SETUP · ARCHITECTURE · DIAGNOSTICS · AUTHORIZED-TESTING · CEBULKA
+docs/         SETUP · ARCHITECTURE · DIAGNOSTICS · AUTHORIZED-TESTING · ONION
 secrets.example   template -> copy to secrets.local (git-ignored) and fill
 ```
 
@@ -127,12 +127,12 @@ Copy `secrets.example`, fill it, keep it local.
 
 ## Roadmap
 
-- [x] cebulka (onion / TOR) on/off toggle in the panel.
+- [x] Tor (onion routing) on/off toggle in the panel.
 - [x] Diagnostics + hardware watchdog (persistent logs, health snapshots, auto-reboot).
 - [ ] Token/login + CSRF on the panel.
 - [ ] Wi-Fi management (rename SSID, channel, band) from the panel — behind auto-rollback.
 - [ ] Lighten the status poll (don't shell out to `logread` on every 3 s tick).
-- [ ] onion-over-VPN (cebulka) / obfs4 bridges so the onion path works on hostile uplinks.
+- [ ] onion-over-VPN / obfs4 bridges so the onion path works on hostile uplinks.
 - [ ] Replace the shell backend with a small **Go daemon** (same JSON contract).
 - [ ] A native **LuCI app** variant of the panel (Lua), for admins who want it
       inside the OpenWrt admin UI.

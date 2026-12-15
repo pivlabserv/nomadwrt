@@ -26,8 +26,8 @@ STA_WIFI_SECTION="wifinet_sta"
 # Logical interface carrying the VPN tunnel (for the VPN status tile)
 VPN_IFACE="wgvpn"
 
-# on/off/status wrapper for the onion transport (cebulka). Empty = hide tile.
-CEBULKA_CMD="cebulka"
+# on/off/status wrapper for the onion transport (onion). Empty = hide tile.
+ONION_CMD="onion"
 
 # Panel bind port (served on the LAN address only)
 PANEL_PORT="8080"
