@@ -140,7 +140,7 @@ Copy `secrets.example`, fill it, keep it local.
 
 ## License
 
-TBD (add before publishing).
+MIT - see [LICENSE](LICENSE).
 
 ---
 
