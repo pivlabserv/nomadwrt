@@ -50,7 +50,7 @@
     var url = API + "?action=" + encodeURIComponent(action);
     var opts = { method: method || "GET", cache: "no-store" };
     if (method === "POST") {
-      opts.headers = { "Content-Type": "application/x-www-form-urlencoded", "X-NW-CSRF": "1" };
+      opts.headers = { "Content-Type": "application/x-www-form-urlencoded" };
       opts.body = body ? new URLSearchParams(body).toString() : "";
     }
     return fetch(url, opts).then(function (r) { return r.json(); });

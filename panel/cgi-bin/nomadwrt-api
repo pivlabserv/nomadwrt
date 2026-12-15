@@ -72,10 +72,18 @@ body_get() {
 	done
 }
 
-# CSRF guard: mutating actions are POST. Require a custom header the browser can
-# only attach to a same-origin request (a cross-site <form> POST cannot), so a
-# malicious page on the LAN cannot drive the panel. The frontend sets it on POST.
-if [ "$METHOD" = "POST" ] && [ -z "${HTTP_X_NW_CSRF:-}" ]; then err 403 "missing X-NW-CSRF header"; fi
+# CSRF guard for mutating POSTs. uhttpd forwards Origin/Referer (but NOT custom
+# headers), and a cross-site request carries a different origin than our own Host.
+# Allow a same-host Origin/Referer, and requests with neither (LAN tools like curl
+# — not a browser CSRF, which always sends them); block a foreign origin.
+if [ "$METHOD" = "POST" ]; then
+	_csrf_src="${HTTP_ORIGIN:-${HTTP_REFERER:-}}"
+	case "$_csrf_src" in
+		"") : ;;
+		*"//$HTTP_HOST"|*"//$HTTP_HOST/"*) : ;;
+		*) err 403 "cross-origin POST blocked" ;;
+	esac
+fi
 
 ACTION="$(qs_get action)"
 
