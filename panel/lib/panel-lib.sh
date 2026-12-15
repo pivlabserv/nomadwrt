@@ -365,7 +365,7 @@ panic() {
 	# deliberate kill: disable ALL uplinks (no egress). NOT rollback-wrapped.
 	# Recover by pressing an uplink button (uplink_set re-enables one).
 	local k ifc
-	for k in wifi eth lte; do
+	for k in wifi eth lte tether; do
 		eval "ifc=\$IFACE_$(echo "$k" | tr a-z A-Z)"
 		[ -n "$ifc" ] && uci set "network.$ifc.disabled=1"
 	done
@@ -472,10 +472,10 @@ vpn_reconnect() {
 }
 
 status_json() {
-	local up updev vpn_state vpn_age tor_state tor_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
+	local up updev vpn_state vpn_age cebulka_state cebulka_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
 	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"
 	set -- $(vpn_status);      vpn_state="$1"; vpn_age="$2"
-	set -- $(cebulka_status);  tor_state="$1"; tor_ready="$2"
+	set -- $(cebulka_status);  cebulka_state="$1"; cebulka_ready="$2"
 	set -- $(link_status "$LIFELINE_IFACE"); nb_state="$1"; nb_ip="$2"
 	set -- $(link_status "$TS_IFACE");        ts_state="$1"; ts_ip="$2"
 	set -- $(link_status "$LAB_WG_IFACE");     lab_state="$1"; lab_ip="$2"
@@ -490,7 +490,7 @@ status_json() {
 	printf '"ip_wifi":"%s","ip_eth":"%s","ip_lte":"%s","ip_tether":"%s",' \
 		"$(jstr "$(dev_ipv4 "$DEV_WIFI")")" "$(jstr "$(dev_ipv4 "$DEV_ETH")")" "$(jstr "$(dev_ipv4 "$DEV_LTE")")" "$(jstr "$(dev_ipv4 "$DEV_TETHER")")"
 	printf '"vpn":"%s","vpn_age":%s,' "$vpn_state" "${vpn_age:--1}"
-	printf '"tor":"%s","tor_ready":"%s",' "$tor_state" "$tor_ready"
+	printf '"cebulka":"%s","cebulka_ready":"%s",' "$cebulka_state" "$cebulka_ready"
 	printf '"ipv6":"%s",' "$(ipv6_status)"
 	printf '"dns":"%s","dns_locked":%s,' "$(jstr "$(dns_upstream)")" "$(dns_locked)"
 	printf '"ks_active":%s,' "$(ks_active)"

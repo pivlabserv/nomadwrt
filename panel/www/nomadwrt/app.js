@@ -8,7 +8,7 @@
   var local = null;            // pending risky change { token, deadline(ms), action }
   var panicArmed = false, panicTimer = null;
   var lastPortalCheck = 0;
-  var curTor = "off";
+  var curCebulka = "off";
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -37,7 +37,7 @@
     var ksOn = !!st.ks_active;
     tclass("t-ks", "tbadge", ksOn ? "ok" : "");          // green when active, greyed when not
     setText("t-ks-mark", ksOn ? "✓" : "✗");
-    tclass("t-tor", "tbadge", st.tor === "on" ? "bad" : "");   // red when on, grey when off
+    tclass("t-cebulka", "tbadge", st.cebulka === "on" ? "bad" : "");   // red when on, grey when off
     var ap24 = !!st.ssid24, ap5 = !!st.ssid5;
     tclass("t-ap24", "tnode", ap24 ? "active" : ""); tclass("tl-ap24", "tline", ap24 ? "on" : "");
     tclass("t-ap5", "tnode", ap5 ? "active" : ""); tclass("tl-ap5", "tline", ap5 ? "on" : "");
@@ -89,12 +89,12 @@
     setDot("dot-vpn", v === "up" ? "ok" : (v === "stale" ? "amber" : "red"));
 
     // TOR
-    var t = st.tor || "off";
-    curTor = t;
-    setText("val-tor", (t === "absent") ? "n/a" : t);
-    setText("sub-tor", (t === "on") ? (st.tor_ready || "") : " ");
-    setDot("dot-tor", t === "on" ? "ok" : "");
-    var tg = $("tor-toggle");
+    var t = st.cebulka || "off";
+    curCebulka = t;
+    setText("val-cebulka", (t === "absent") ? "n/a" : t);
+    setText("sub-cebulka", (t === "on") ? (st.cebulka_ready || "") : " ");
+    setDot("dot-cebulka", t === "on" ? "ok" : "");
+    var tg = $("cebulka-toggle");
     if (tg) {
       if (t === "absent") { tg.classList.add("hidden"); }
       else {
@@ -223,18 +223,18 @@
     }).catch(function () { setStatus("revert request failed"); });
   }
 
-  function torFlip() {
-    var turnOn = curTor !== "on";
+  function cebulkaFlip() {
+    var turnOn = curCebulka !== "on";
     setStatus("TOR → " + (turnOn ? "on" : "off") + "…");
-    api("tor", "POST", { state: turnOn ? "on" : "off" }).then(function (res) {
+    api("cebulka", "POST", { state: turnOn ? "on" : "off" }).then(function (res) {
       if (!res || !res.ok) setStatus("TOR toggle failed: " + ((res && res.error) || "unknown"));
       refresh();
     }).catch(function () { setStatus("TOR toggle failed"); });
   }
-  function toggleTor() {
-    var tg = $("tor-toggle");
+  function toggleCebulka() {
+    var tg = $("cebulka-toggle");
     if (tg && tg.classList.contains("hidden")) return;
-    torFlip();
+    cebulkaFlip();
   }
 
   function ipcheck() {
@@ -394,7 +394,7 @@
     $("btn-scan").addEventListener("click", scan);
     $("btn-keep").addEventListener("click", keep);
     $("btn-undo").addEventListener("click", undo);
-    $("tor-toggle").addEventListener("click", toggleTor);
+    $("cebulka-toggle").addEventListener("click", toggleCebulka);
     $("btn-ipcheck").addEventListener("click", ipcheck);
     $("btn-dnstest").addEventListener("click", dnstest);
     $("btn-kstest").addEventListener("click", kstest);
@@ -404,7 +404,7 @@
     $("btn-macrotate").addEventListener("click", macRotate);
     $("btn-vpnrecon").addEventListener("click", vpnReconnect);
     var onClick = function (id, fn) { var e = $(id); if (e) e.addEventListener("click", fn); };
-    onClick("t-tor", torFlip);
+    onClick("t-cebulka", cebulkaFlip);
     onClick("t-wifi", openWifiMenu);
     onClick("t-lte", function () { connectUplink("lte"); });
     onClick("t-tether", function () { connectUplink("tether"); });

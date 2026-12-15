@@ -3,7 +3,7 @@
 # provision-x86.sh creates this section via uci; shown here for reference.
 # ---------------------------------------------------------------------------
 # SECURITY: bound to the LAN address ONLY. Never add an uplink or VPN listen
-# address here — the panel runs as root and has no login in the MVP. Access
+# address here — the panel runs as root and has no login yet. Access
 # control = "reachable only from the trusted LAN". A token/login is the first
 # hardening step before exposing it any wider (see docs/ARCHITECTURE.md).
 # ===========================================================================

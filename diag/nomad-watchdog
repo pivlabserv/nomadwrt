@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# nomad-watchdog: feed the hardware watchdog (iTCO on NM10) so a full-system
+# hang auto-reboots the box. Clean stop disarms via magic-close (no reboot).
+# procd leaves /dev/watchdog alone (it decided "offline" at boot); we own it.
+START=97
+STOP=09
+USE_PROCD=1
+start_service() {
+    [ -c /dev/watchdog ] || return 1
+    ubus call system watchdog 2>/dev/null | grep -q '"status": *"online"' && return 0
+    procd_open_instance
+    # Background the sleep and `wait` on it: the wait builtin is interrupted by
+    # SIGTERM at once, so the trap writes the magic-close 'V' and disarms the
+    # watchdog BEFORE procd's SIGKILL. A bare foreground `sleep` would defer the
+    # trap and could let the box hard-reboot on a clean stop.
+    procd_set_param command /bin/sh -c 'exec 3>/dev/watchdog; trap "echo -n V >&3 2>/dev/null; exit 0" TERM INT; while :; do echo -n x >&3 2>/dev/null; sleep 8 & wait "$!"; done'
+    procd_set_param term_timeout 12
+    procd_set_param respawn 3600 1 0
+    procd_close_instance
+}

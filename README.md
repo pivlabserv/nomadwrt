@@ -9,7 +9,8 @@ Built for field use: a single trusted LAN (Wi-Fi), a hardened fail-closed VPN
 path for clients, an out-of-band lifeline, and a wired break-glass port — so you
 can always get back in.
 
-> **Status:** MVP. Panel + provisioning skeleton. See [Roadmap](#roadmap).
+> **Status:** v0.2.0 — deployed and running on an x86 box (Intel DN2800); panel,
+> provisioning, and a diagnostics / auto-recovery layer. See [Roadmap](#roadmap).
 
 ---
 
@@ -23,12 +24,25 @@ out.** nomadwrt is that panel, plus the provisioning to stand the box up.
 
 ## Features
 
-- **Panel (MVP)** — a dependency-free page served by uhttpd:
-  - status tiles: active **uplink**, **VPN** state, **cebulka** (onion) state;
-  - three big buttons: **Wi-Fi / Ethernet / LTE**;
-  - **Scan Wi-Fi** and join a new network;
+- **Panel** — a dependency-free page served by uhttpd, polled live:
+  - a clickable **topology diagram** (uplink sources → router → your APs) that
+    lights up what is actually connected;
+  - **status tiles**: active **uplink** (+ signal), **VPN**, **TOR** (onion),
+    **clients**;
+  - three big **uplink** buttons — **Wi-Fi / Ethernet / LTE** — plus **Scan
+    Wi-Fi** and join;
   - **auto-rollback**: every risky change is applied behind a countdown; if you
-    do not confirm you are still connected, it reverts to the last-good config.
+    do not confirm you are still connected, it reverts to the last-good config;
+  - **Security & network**: exit-IP check, **DNS-leak test**, encrypted-DNS
+    status, IPv6 state, and a **kill-switch test** (fail-closed assertions);
+  - **Mesh & P2P**: NetBird + Tailscale lifelines and a direct **WireGuard** link
+    to the lab;
+  - **"Connect to a public network"** (hotel / airport / café) captive-portal
+    helper, **uplink-MAC randomisation**, **VPN reconnect**, and a **Panic**
+    (cut-all-uplinks) button.
+- **Diagnostics & auto-recovery** — reboot-safe persistent logging, a 60-second
+  health snapshot, and a hardware **watchdog** that reboots the box if it hangs.
+  See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - **Provisioning** — a generic, secret-free x86 bring-up script: fail-closed
   WireGuard killswitch (policy-routing table + blackhole + nftables), IPv6 off,
   DNS-lock, out-of-band lifeline, and a MAC-pinned wired **break-glass** port.
@@ -53,11 +67,14 @@ panel/        the web panel — UI + CGI backend + rollback daemon
   www/nomadwrt/   index.html, style.css, app.js
   cgi-bin/         nomadwrt-api         (ash CGI dispatcher)
   lib/             panel-lib.sh          (status, uplink, wifi, rollback engine)
-  init.d/          nomadwrt-rollbackd   (procd watchdog)
+  init.d/          nomadwrt-rollbackd   (procd rollback daemon)
+diag/         diagnostics + auto-recovery: snap.sh (health), logcap.sh (rotate),
+              nomad-logger + nomad-watchdog (init scripts)
 config/       generic /etc/config templates (placeholders, NO secrets)
 packages/     apk package lists: base.txt + pentest.txt
-provision/    install-panel.sh (panel only) · provision-x86.sh (full bring-up)
-docs/         SETUP · ARCHITECTURE · AUTHORIZED-TESTING · CEBULKA
+provision/    install-panel.sh (panel) · install-diag.sh (logging + watchdog)
+              · provision-x86.sh (full bring-up)
+docs/         SETUP · ARCHITECTURE · DIAGNOSTICS · AUTHORIZED-TESTING · CEBULKA
 secrets.example   template -> copy to secrets.local (git-ignored) and fill
 ```
 
@@ -76,6 +93,14 @@ sh provision/install-panel.sh
 Open **`http://<router-LAN-IP>:8080`**. The installer touches nothing but the
 panel (no network/firewall/VPN changes) and is safe to re-run.
 
+Optional, recommended on flaky hardware — add the diagnostics + watchdog layer:
+
+```sh
+sh provision/install-diag.sh
+```
+
+See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+
 ### 2. Full bring-up (a clean x86 box)
 
 ```sh
@@ -92,18 +117,22 @@ The repo is generic by construction. Real keys, SSIDs, MACs, IPs and endpoints
 live **only** in `secrets.local`, which `.gitignore` excludes. Never commit it.
 Copy `secrets.example`, fill it, keep it local.
 
-## Security model (MVP)
+## Security model (minimal: no auth yet)
 
 - The panel binds to the **LAN address only** and runs as root (uhttpd CGI).
-  Access control in the MVP is "reachable only from the trusted LAN".
+  Access control is "reachable only from the trusted LAN"; there is no login yet.
 - A **token/login** in front of the panel is the first hardening step before
   exposing it any wider — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Request input is never passed to a shell `eval`; values flow into `uci set`.
 
 ## Roadmap
 
+- [x] cebulka (onion / TOR) on/off toggle in the panel.
+- [x] Diagnostics + hardware watchdog (persistent logs, health snapshots, auto-reboot).
 - [ ] Token/login + CSRF on the panel.
-- [ ] cebulka (onion) on/off toggle in the panel (CLI already exists).
+- [ ] Wi-Fi management (rename SSID, channel, band) from the panel — behind auto-rollback.
+- [ ] Lighten the status poll (don't shell out to `logread` on every 3 s tick).
+- [ ] onion-over-VPN (cebulka) / obfs4 bridges so the onion path works on hostile uplinks.
 - [ ] Replace the shell backend with a small **Go daemon** (same JSON contract).
 - [ ] A native **LuCI app** variant of the panel (Lua), for admins who want it
       inside the OpenWrt admin UI.

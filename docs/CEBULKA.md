@@ -45,8 +45,10 @@ is absent, the tile shows `n/a` and nothing breaks.
 - **Default off, fail-closed:** `off` (VPN-direct) on boot; turning `on` must not
   open a path that leaks if the onion router is not ready.
 
-## Panel integration (future)
+## Panel integration
 
-A one-line `cebulka on|off` toggle in the panel is on the roadmap — it calls the
-same wrapper the status tile already reads, wrapped in the rollback engine for
-symmetry. The MVP keeps cebulka **status-only**.
+The panel ships a one-line **cebulka on/off toggle** (the `cebulka` CGI action →
+`cebulka_set`), next to the status tile. It is deliberately **not** wrapped in
+the rollback engine: the wrapper only flips nftables redirects / the onion
+service while the panel itself stays reachable on the LAN, so a bad toggle is one
+click to undo rather than a connectivity cut that needs auto-revert.

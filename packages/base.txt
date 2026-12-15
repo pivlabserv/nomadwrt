@@ -25,6 +25,9 @@ curl
 nftables
 firewall4
 
+# hardware watchdog — auto-reboot on a full-system hang (Intel TCO: NM10 / ICH)
+kmod-itco-wdt
+
 # out-of-band lifeline + direct P2P to the lab (shown in the Mesh & P2P section)
 tailscale
 # NetBird is vendor-specific (see note below); wireguard-tools above also

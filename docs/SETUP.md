@@ -43,7 +43,7 @@ uci show wireless
 and update `IFACE_WIFI/IFACE_ETH/IFACE_LTE`, `DEV_WIFI/DEV_ETH/DEV_LTE`,
 `STA_WIFI_SECTION`, `VPN_IFACE` accordingly.
 
-## 4a. Install just the panel (quickest path to a working MVP)
+## 4a. Install just the panel (quickest path to a working panel)
 
 Safe on a router that already works — it changes nothing but the panel:
 

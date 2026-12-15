@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# nomad-logger: persist OpenWrt logs to USB across reboots (append-only).
+# Rotated by /root/nomad/logcap.sh. Reads the live log ring via `logread -f`.
+START=96
+STOP=10
+USE_PROCD=1
+LOGF=/root/nomad/syslog
+start_service() {
+    mkdir -p /root/nomad
+    procd_open_instance
+    procd_set_param command /bin/sh -c "exec logread -f >> $LOGF"
+    procd_set_param respawn 3600 5 0
+    procd_set_param stdout 0
+    procd_set_param stderr 0
+    procd_close_instance
+}

@@ -3,7 +3,7 @@
 # nomadwrt — install-panel.sh
 # Installs ONLY the web panel onto an EXISTING OpenWrt box. Safe: it does NOT
 # touch your network, firewall, VPN, killswitch, cebulka or break-glass. Use
-# this to bring up and test the MVP panel on a router that already works.
+# this to bring up and test the panel on a router that already works.
 #
 # RUN ON THE ROUTER, from a copy of this repo:
 #   scp -r nomadwrt root@<router>:/root/
@@ -33,6 +33,7 @@ CEBULKA_CMD="cebulka"; PANEL_PORT="8080"; ROLLBACK_TIMEOUT="90"; LAN_IP=""
 AP_IFACE_24=""; AP_IFACE_5=""; KS_CHAIN="pw_killswitch_fwd"
 LIFELINE_IFACE="wt0"; TS_IFACE="tailscale0"; LAB_WG_IFACE="wg_lab"
 LAN_RULE_SECTION="rule_lan100"; PORTAL_CHECK_URL="http://connectivitycheck.gstatic.com/generate_204"
+IPCHECK_URL="https://ipinfo.io/json"; DNSLEAK_HOST="o-o.myaddr.l.google.com"
 
 if [ -f "$SECRETS" ]; then
 	echo "   using device profile from secrets.local"
@@ -41,7 +42,7 @@ if [ -f "$SECRETS" ]; then
 else
 	echo "   secrets.local not found — auto-detecting LAN IP, using default interface names"
 fi
-[ -n "$LAN_IP" ] || LAN_IP="$(uci -q get network.lan.ipaddr)"
+[ -n "$LAN_IP" ] || LAN_IP="$(uci -q get network.lan.ipaddr 2>/dev/null || true)"
 [ -n "$LAN_IP" ] || LAN_IP="192.168.1.1"
 
 echo "   panel will bind: $LAN_IP:$PANEL_PORT"
@@ -90,6 +91,8 @@ TS_IFACE="$TS_IFACE"
 LAB_WG_IFACE="$LAB_WG_IFACE"
 LAN_RULE_SECTION="$LAN_RULE_SECTION"
 PORTAL_CHECK_URL="$PORTAL_CHECK_URL"
+IPCHECK_URL="$IPCHECK_URL"
+DNSLEAK_HOST="$DNSLEAK_HOST"
 EOF
 echo "   wrote /etc/nomadwrt/panel.conf"
 

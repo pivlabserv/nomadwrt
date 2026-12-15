@@ -18,6 +18,8 @@ send() {
 }
 err() { send "$1" "{\"error\":\"$2\"}"; exit 0; }
 
+set -f   # harden: request tokens must not undergo pathname (glob) expansion
+
 # --- parse query string (action=... &k=v) ----------------------------------
 QS="${QUERY_STRING:-}"
 METHOD="${REQUEST_METHOD:-GET}"
@@ -117,15 +119,15 @@ case "$ACTION" in
 		send 200 '{"ok":true,"reverted":true}'
 		;;
 
-	tor)
+	cebulka)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
 		stt="$(body_get state)"; [ -n "$stt" ] || stt="$(qs_get state)"
 		case "$stt" in on|off) : ;; *) err 400 "bad state" ;; esac
 		new="$(cebulka_set "$stt")"
 		case "$new" in
-			absent) err 409 "tor not available" ;;
-			bad|'') err 500 "tor toggle failed" ;;
-			*) send 200 "{\"ok\":true,\"tor\":\"$new\"}" ;;
+			absent) err 409 "cebulka not available" ;;
+			bad|'') err 500 "cebulka toggle failed" ;;
+			*) send 200 "{\"ok\":true,\"cebulka\":\"$new\"}" ;;
 		esac
 		;;
 

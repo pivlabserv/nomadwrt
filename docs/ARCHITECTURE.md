@@ -41,7 +41,7 @@ through the same safe-apply pattern:
 Because the daemon is separate from uhttpd, it can recover even when the change
 took the panel itself offline (e.g. an AP bounce on a shared radio).
 
-**Known MVP limitation:** the pending marker lives on tmpfs. A reboot during the
+**Known v0.2 limitation:** the pending marker lives on tmpfs. A reboot during the
 countdown window loses it (the applied config stays). Persisting the deadline
 across reboot is on the roadmap.
 
@@ -76,12 +76,12 @@ reverse proxy) at the daemon, keep the endpoints, done.
 All of the persistent paths go on `/etc/sysupgrade.conf` so they survive a
 firmware flash (packages do not — reinstall those).
 
-## Security model (MVP) and hardening path
+## Security model (minimal) and hardening path
 
 - **Binding:** the panel's uhttpd instance listens on the LAN address only.
   Never add an uplink/VPN listen address.
 - **Privilege:** the CGI runs as root (it must reconfigure the network). There is
-  no login in the MVP; the control is network reachability.
+  no login yet; the control is network reachability.
 - **Input:** request values are URL-decoded and passed only to `uci set`
   (quoted) or to fixed commands — never to `eval`.
 - **Next steps:** a session token or HTTP basic auth in front of the panel; a
