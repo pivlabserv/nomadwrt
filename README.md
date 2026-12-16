@@ -14,6 +14,16 @@ can always get back in.
 
 ---
 
+## Screenshot
+
+![nomadwrt panel — live status, topology, uplink switching, Wi-Fi management](docs/panel.png)
+
+*Rendered with placeholder data — no real IPs, SSIDs or keys. One page: live topology,
+status tiles, security checks (DNS-leak / kill-switch / IPv6), per-band Wi-Fi management,
+mesh & P2P links, uplink switching, and Panic.*
+
+---
+
 ## Why
 
 Ready-made "companion app" panels for travel routers are tied to specific ARM
@@ -130,7 +140,7 @@ Copy `secrets.example`, fill it, keep it local.
 - [x] Tor (onion routing) on/off toggle in the panel.
 - [x] Diagnostics + hardware watchdog (persistent logs, health snapshots, auto-reboot).
 - [ ] Token/login + CSRF on the panel.
-- [ ] Wi-Fi management (rename SSID, channel, band) from the panel — behind auto-rollback.
+- [x] Wi-Fi management (rename SSID, password, channel, enable/disable) from the panel — behind auto-rollback.
 - [ ] Lighten the status poll (don't shell out to `logread` on every 3 s tick).
 - [ ] onion-over-VPN / obfs4 bridges so the onion path works on hostile uplinks.
 - [ ] Replace the shell backend with a small **Go daemon** (same JSON contract).
