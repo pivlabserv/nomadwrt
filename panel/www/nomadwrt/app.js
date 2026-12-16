@@ -9,6 +9,7 @@
   var panicArmed = false, panicTimer = null;
   var lastPortalCheck = 0;
   var curOnion = "off";
+  var curIpv6 = "on";
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -106,8 +107,11 @@
 
     // IPv6
     var v6 = st.ipv6 || "on";
+    curIpv6 = v6;
     setText("val-ipv6", v6);
     badge("badge-ipv6", v6 === "off" ? "ok" : "bad", v6 === "off" ? "disabled" : "leak risk");
+    var v6b = $("btn-ipv6");
+    if (v6b) { v6b.textContent = v6 === "off" ? "Enable" : "Disable"; v6b.classList.toggle("pub", v6 !== "off"); }
 
     // DNS
     setText("val-dns", dash(st.dns));
@@ -149,8 +153,10 @@
       var rem = parseInt(st.pending_remaining, 10);
       if (!isNaN(rem)) local = { token: st.pending_token, deadline: Date.now() + rem * 1000, action: st.pending_action || "" };
     } else if (local) {
+      var wasAp = /^(AP |Wi-Fi AP|Wi-Fi password)/.test(local.action || "");
       local = null; hideBanner();
       setStatus(up === "none" ? "uplink down — reverted to last-good" : "ready");
+      if (wasAp) loadAps();   // reconcile AP cards (enabled/SSID/password) with router truth after confirm or auto-revert
     }
   }
 
@@ -235,6 +241,17 @@
     var tg = $("onion-toggle");
     if (tg && tg.classList.contains("hidden")) return;
     onionFlip();
+  }
+
+  function ipv6Flip() {
+    var turnOff = curIpv6 !== "off";           // currently on -> disable (removes the leak)
+    var b = $("btn-ipv6"); if (b) b.disabled = true;
+    setStatus("IPv6 → " + (turnOff ? "off" : "on") + "…");
+    api("ipv6", "POST", { state: turnOff ? "off" : "on" }).then(function (res) {
+      if (b) b.disabled = false;
+      if (!res || !res.ok) setStatus("IPv6 toggle failed: " + ((res && res.error) || "unknown"));
+      refresh();
+    }).catch(function () { if (b) b.disabled = false; setStatus("IPv6 toggle failed"); });
   }
 
   function ipcheck() {
@@ -387,39 +404,48 @@
     var bb = String(ap.band || "");
     var band = /^6|6g/.test(bb) ? "6 GHz"
       : ((/^5|^11a|5g/.test(bb) || parseInt(ap.channel, 10) >= 32) ? "5 GHz" : "2.4 GHz");
+    var enabled = !ap.disabled;
     var w = document.createElement("div"); w.className = "apcard";
     w.innerHTML =
       '<div class="aphead"><span class="apband">' + band + '</span>' +
-      '<label class="apen"><input type="checkbox" class="ap-enabled"> enabled</label></div>' +
+      '<button type="button" class="btn small ap-toggle"></button></div>' +
       '<div class="aprow"><label>SSID</label><input class="ap-ssid" type="text" maxlength="32"></div>' +
-      '<div class="aprow"><label>Password</label><input class="ap-key" type="password" placeholder="blank keeps current" autocomplete="new-password"></div>' +
+      '<div class="aprow"><label>Password</label><input class="ap-key" type="password" placeholder="new password (8–63) · blank keeps current" autocomplete="new-password"></div>' +
       '<div class="aprow two"><div><label>Channel</label><input class="ap-ch" type="text" inputmode="numeric"></div>' +
       '<div class="apenc muted small"></div></div>' +
-      '<div class="aprow actions"><button class="btn ok ap-save">Save (with rollback)</button></div>';
-    w.querySelector(".ap-enabled").checked = !ap.disabled;
+      '<div class="aprow actions two-btn"><button class="btn ok ap-save">Save (with rollback)</button>' +
+      '<button class="btn ok ap-pass">Change password</button></div>';
     w.querySelector(".ap-ssid").value = ap.ssid || "";
     w.querySelector(".ap-ch").value = ap.channel || "";
     w.querySelector(".apenc").textContent = ap.enc || "";
+    var tg = w.querySelector(".ap-toggle");
+    setApToggle(tg, enabled);
+    tg.addEventListener("click", function () { toggleApEnabled(ap, w, tg); });
     w.querySelector(".ap-save").addEventListener("click", function () { saveAp(ap, w); });
+    w.querySelector(".ap-pass").addEventListener("click", function () { changeApPass(ap, w); });
     return w;
   }
+  function setApToggle(btn, enabled) {
+    if (!btn) return;
+    btn.textContent = enabled ? "Enabled" : "Disabled";
+    btn.classList.toggle("on", !!enabled);
+    btn.classList.toggle("off", !enabled);
+    btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+  }
   function saveAp(ap, w) {
+    if (local) { setStatus("confirm or undo the current change first"); return; }
     var ssid = w.querySelector(".ap-ssid").value.replace(/^\s+|\s+$/g, "");
-    var key = w.querySelector(".ap-key").value;
     var ch = w.querySelector(".ap-ch").value.replace(/^\s+|\s+$/g, "");
-    var enabled = w.querySelector(".ap-enabled").checked;
     if (!ssid) { setStatus("SSID cannot be empty"); return; }
     if (/[\x00-\x1f]/.test(ssid)) { setStatus("SSID: no control characters"); return; }
-    if (key && (key.length < 8 || key.length > 63)) { setStatus("password must be 8–63 characters"); return; }
     if (ch && ch !== "auto" && !/^[0-9]+$/.test(ch)) { setStatus("channel must be a number (or 'auto')"); return; }
-    var body = { section: ap.section, ssid: ssid, channel: ch, disabled: enabled ? "0" : "1" };
-    if (key) body.key = key;
+    var body = { section: ap.section, ssid: ssid, channel: ch };   // password & on/off have their own buttons
     var btn = w.querySelector(".ap-save"); btn.disabled = true; btn.textContent = "Saving…";
     setStatus("updating Wi-Fi AP…");
     api("wifi_ap_set", "POST", body).then(function (res) {
       btn.disabled = false; btn.textContent = "Save (with rollback)";
       if (res && res.ok) {
-        w.querySelector(".ap-key").value = "";
+        ap.ssid = ssid;   // keep the card model in sync so a later toggle/password change can't revert the rename
         window.__NW_TIMEOUT = res.timeout || 90;
         local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "Wi-Fi AP → " + ssid };
         showBanner(local.action); tick(); refresh();
@@ -428,6 +454,52 @@
       btn.disabled = false; btn.textContent = "Save (with rollback)";
       window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
       local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "Wi-Fi AP → " + ssid };
+      showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
+    });
+  }
+  function toggleApEnabled(ap, w, tg) {
+    if (local) { setStatus("confirm or undo the current change first"); return; }
+    var nowEnabled = tg.classList.contains("on");
+    var want = !nowEnabled;
+    var name = w.querySelector(".ap-ssid").value.replace(/^\s+|\s+$/g, "") || ap.ssid || "AP";
+    tg.disabled = true;
+    setApToggle(tg, want);                         // optimistic; reconciled when the change settles (loadAps)
+    setStatus((want ? "enabling" : "disabling") + " " + name + "…");
+    var act = (want ? "AP enable → " : "AP disable → ") + name;
+    api("wifi_ap_set", "POST", { section: ap.section, disabled: want ? "0" : "1" }).then(function (res) {
+      tg.disabled = false;
+      if (res && res.ok) {
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: act };
+        showBanner(local.action); tick(); refresh();
+      } else { setApToggle(tg, nowEnabled); setStatus("toggle failed: " + ((res && res.error) || "unknown")); }
+    }).catch(function () {
+      tg.disabled = false;
+      window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
+      local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: act };
+      showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
+    });
+  }
+  function changeApPass(ap, w) {
+    if (local) { setStatus("confirm or undo the current change first"); return; }
+    var key = w.querySelector(".ap-key").value;
+    var name = w.querySelector(".ap-ssid").value.replace(/^\s+|\s+$/g, "") || ap.ssid || "AP";
+    if (!key) { setStatus("enter a new password first"); w.querySelector(".ap-key").focus(); return; }
+    if (key.length < 8 || key.length > 63) { setStatus("password must be 8–63 characters"); return; }
+    var btn = w.querySelector(".ap-pass"); btn.disabled = true; btn.textContent = "Saving…";
+    setStatus("changing Wi-Fi password…");
+    api("wifi_ap_set", "POST", { section: ap.section, key: key }).then(function (res) {
+      btn.disabled = false; btn.textContent = "Change password";
+      if (res && res.ok) {
+        w.querySelector(".ap-key").value = "";
+        window.__NW_TIMEOUT = res.timeout || 90;
+        local = { token: res.token, deadline: Date.now() + (res.timeout || 90) * 1000, action: "Wi-Fi password → " + name };
+        showBanner(local.action); tick(); refresh();
+      } else { setStatus("password change failed: " + ((res && res.error) || "unknown")); }
+    }).catch(function () {
+      btn.disabled = false; btn.textContent = "Change password";
+      window.__NW_TIMEOUT = window.__NW_TIMEOUT || 90;
+      local = { token: "local", deadline: Date.now() + window.__NW_TIMEOUT * 1000, action: "Wi-Fi password → " + name };
       showBanner(local.action); setStatus("no response — waiting (auto-revert armed)");
     });
   }
@@ -461,6 +533,7 @@
     $("btn-secure").addEventListener("click", secure);
     $("btn-macrotate").addEventListener("click", macRotate);
     $("btn-vpnrecon").addEventListener("click", vpnReconnect);
+    var v6btn = $("btn-ipv6"); if (v6btn) v6btn.addEventListener("click", ipv6Flip);
     var onClick = function (id, fn) { var e = $(id); if (e) e.addEventListener("click", fn); };
     onClick("t-onion", onionFlip);
     onClick("t-wifi", openWifiMenu);

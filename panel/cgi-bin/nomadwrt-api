@@ -105,7 +105,7 @@ case "$ACTION" in
 		sec="$(body_get section)"; [ -n "$sec" ] || err 400 "section required"
 		case "$sec" in *[!a-zA-Z0-9_]*) err 400 "bad section" ;; esac
 		assid="$(body_get ssid)"; akey="$(body_get key)"; ach="$(body_get channel)"; adis="$(body_get disabled)"
-		[ -n "$assid" ] || err 400 "ssid required"
+		[ -n "$assid" ] || [ -n "$akey" ] || [ -n "$ach" ] || [ -n "$adis" ] || err 400 "nothing to change"
 		[ "${#assid}" -le 32 ] || err 400 "ssid too long (max 32)"
 		[ "$(printf %s "$assid" | tr -d '\000-\037')" = "$assid" ] || err 400 "ssid: no control characters"
 		if [ -n "$akey" ]; then
@@ -166,6 +166,17 @@ case "$ACTION" in
 			absent) err 409 "onion not available" ;;
 			bad|'') err 500 "onion toggle failed" ;;
 			*) send 200 "{\"ok\":true,\"onion\":\"$new\"}" ;;
+		esac
+		;;
+
+	ipv6)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		stt="$(body_get state)"; [ -n "$stt" ] || stt="$(qs_get state)"
+		case "$stt" in on|off) : ;; *) err 400 "bad state" ;; esac
+		new="$(ipv6_set "$stt")"
+		case "$new" in
+			on|off) send 200 "{\"ok\":true,\"ipv6\":\"$new\"}" ;;
+			*)      err 500 "ipv6 toggle failed" ;;
 		esac
 		;;
 

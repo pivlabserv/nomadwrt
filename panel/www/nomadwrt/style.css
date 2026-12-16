@@ -192,3 +192,11 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .aprow input.ap-ch{max-width:6em}
 .aprow input:focus{outline:none;border-color:var(--accent)}
 .apenc{padding-bottom:9px}
+/* enable/disable toggle button (replaces the old checkbox) */
+.ap-toggle{min-width:96px}
+.ap-toggle.on{background:rgba(46,160,67,.14);border-color:rgba(46,160,67,.6);color:#8ef0a6}
+.ap-toggle.on:hover{border-color:var(--ok)}
+.ap-toggle.off{background:rgba(248,81,73,.12);border-color:rgba(248,81,73,.5);color:#ffb4ae}
+.ap-toggle.off:hover{border-color:var(--red)}
+/* Save (left) + Change password (right) on one row */
+.aprow.actions.two-btn{flex-direction:row;justify-content:space-between;gap:10px;flex-wrap:wrap}

@@ -306,7 +306,13 @@ wifi_ap_set() {
 	tok="$(gen_token)"
 	[ -n "$ssid" ] && uci set "wireless.$sec.ssid=$ssid"
 	if [ -n "$key" ]; then
-		uci set "wireless.$sec.encryption=psk2"
+		# rotate the key without downgrading an already-strong scheme: never drop WPA3
+		# (sae) or WPA2 to something weaker; only open/unset becomes WPA2-PSK.
+		local curenc; curenc="$(uci -q get "wireless.$sec.encryption")"
+		case "$curenc" in
+			sae|sae-mixed|psk2|psk-mixed) : ;;
+			*) uci set "wireless.$sec.encryption=psk2" ;;
+		esac
 		uci set "wireless.$sec.key=$key"
 	fi
 	[ -n "$ch" ] && [ -n "$dev" ] && uci set "wireless.$dev.channel=$ch"
@@ -338,6 +344,39 @@ dev_ipv4() { ip -4 -o addr show dev "$1" scope global 2>/dev/null | awk '{print 
 ipv6_status() {
 	local v; v="$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null)"
 	[ "$v" = 1 ] && echo off || echo on
+}
+
+ipv6_set() {
+	# $1 = on|off. Global IPv6 on/off as a VPN-leak guard. Instant effect via the kernel
+	# disable_ipv6 knob; persistence uses /etc/sysctl.conf -- the SAME file the provisioner
+	# manages, which OpenWrt applies at boot and keeps across sysupgrade -- as the single
+	# source of truth, so BOTH disable and enable survive a reboot (a separate drop-in
+	# cannot: /etc/init.d/sysctl applies sysctl.conf last, so it would win). "off"
+	# (disable_ipv6=1) hard-drops every IPv6 address on the box, router included; "on"
+	# lifts the guard but does NOT tunnel IPv6 (the kill switch is IPv4), which is why the
+	# panel flags that state as "leak risk". Not rollback-wrapped (a sysctl, not net config;
+	# the panel stays reachable over IPv4).
+	local sc=/etc/sysctl.conf stale=/etc/sysctl.d/30-nomadwrt-ipv6.conf
+	rm -f "$stale" 2>/dev/null   # retire the earlier drop-in approach if a prior build wrote one
+	case "$1" in
+		off)
+			echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null
+			echo 1 > /proc/sys/net/ipv6/conf/default/disable_ipv6 2>/dev/null
+			[ -f "$sc" ] || : > "$sc"
+			sed -i '/^net\.ipv6\.conf\.all\.disable_ipv6=/d;/^net\.ipv6\.conf\.default\.disable_ipv6=/d' "$sc" 2>/dev/null
+			printf 'net.ipv6.conf.all.disable_ipv6=1\nnet.ipv6.conf.default.disable_ipv6=1\n' >> "$sc"
+			log "ipv6 disabled (leak guard on)"
+			;;
+		on)
+			[ -f "$sc" ] && sed -i '/^net\.ipv6\.conf\.all\.disable_ipv6=/d;/^net\.ipv6\.conf\.default\.disable_ipv6=/d' "$sc" 2>/dev/null
+			echo 0 > /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null
+			echo 0 > /proc/sys/net/ipv6/conf/default/disable_ipv6 2>/dev/null
+			/etc/init.d/network reload >/dev/null 2>&1
+			log "ipv6 enabled (leak guard off; IPv6 is NOT tunnelled)"
+			;;
+		*) echo bad; return 2 ;;
+	esac
+	ipv6_status
 }
 
 ap_ssid() { [ -n "$1" ] && uci -q get "wireless.$1.ssid"; }
