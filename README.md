@@ -50,6 +50,9 @@ out.** nomadwrt is that panel, plus the provisioning to stand the box up.
   - **"Connect to a public network"** (hotel / airport / café) captive-portal
     helper, **uplink-MAC randomisation**, **VPN reconnect**, and a **Panic**
     (cut-all-uplinks) button.
+  - **installable PWA** — add it to an Android (or desktop) home screen for a
+    full-screen, offline-ready app shell; live data is still fetched fresh from
+    the router, never cached. See [Install on Android](#install-on-android).
 - **Diagnostics & auto-recovery** — reboot-safe persistent logging, a 60-second
   health snapshot, and a hardware **watchdog** that reboots the box if it hangs.
   See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
@@ -120,6 +123,47 @@ sh provision/provision-x86.sh
 ```
 
 See [docs/SETUP.md](docs/SETUP.md) for the full walkthrough.
+
+## Install on Android
+
+The panel is an installable **PWA** (Progressive Web App): add it to your phone's
+home screen and it launches full-screen like a native app, with an offline-ready
+app shell. Live status (exit IP, Wi-Fi, VPN, …) is always fetched fresh from the
+router and is **never** served from the cache, so what you see is real.
+
+1. Open the panel in **Chrome** on Android: `https://<router-LAN-IP>:<port>`.
+2. Menu **⋮ → Add to Home screen** (Chrome usually offers an **Install** prompt
+   on its own).
+3. Launch **nomadwrt** from the home screen — standalone, dark-themed, with a
+   maskable icon.
+
+> **Prerequisite — the panel must be served over HTTPS.**
+> Service workers (what makes the panel installable and offline-capable) only run
+> in a *secure context*: **HTTPS**, or `localhost` / `127.0.0.1`. The router
+> currently serves the panel over **plain HTTP on the LAN IP**, where the browser
+> refuses to register the service worker — so on-device install first needs
+> uhttpd to serve the `nomadwrt` instance over HTTPS with a **self-signed**
+> certificate. On OpenWrt that is the uhttpd TLS module plus `px5g` (the exact
+> package names depend on your build — e.g. `uhttpd-mod-tls` + `px5g-wolfssl`):
+>
+> ```sh
+> # on the router (OpenWrt, apk)
+> apk add uhttpd-mod-tls px5g-wolfssl
+> # self-signed cert/key for the panel
+> px5g selfsigned -days 3650 -newkey rsa:2048 \
+>   -keyout /etc/nomadwrt/panel.key -out /etc/nomadwrt/panel.crt -subj /CN=nomadwrt
+> # point the nomadwrt uhttpd instance at it and add an HTTPS listener
+> uci add_list uhttpd.nomadwrt.listen_https="<LAN_IP>:<https-port>"
+> uci set uhttpd.nomadwrt.cert="/etc/nomadwrt/panel.crt"
+> uci set uhttpd.nomadwrt.key="/etc/nomadwrt/panel.key"
+> uci commit uhttpd && /etc/init.d/uhttpd restart
+> ```
+>
+> A self-signed cert triggers a one-time browser trust warning on the LAN — accept
+> it. This HTTPS step overlaps with the planned **panel login + self-signed
+> HTTPS** hardening (see [Roadmap](#roadmap)) and is **deferred** for now. Until
+> then you can still try the PWA from a desktop by serving the
+> `panel/www/nomadwrt/` folder over `http://127.0.0.1:<port>`.
 
 ## Secrets
 

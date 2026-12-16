@@ -4,7 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d1117">
+<meta name="description" content="Portable OpenWrt travel-router panel — live status, uplink switching and Wi-Fi management with automatic rollback.">
 <title>nomadwrt</title>
+
+<!-- installable PWA -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="nomadwrt">
+
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -281,5 +293,14 @@
 
 </main>
 <script src="app.js"></script>
+<script>
+  // Register the service worker for offline app-shell + installability.
+  // Needs a secure context (HTTPS or localhost/127.0.0.1); failure is non-fatal.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
 </body>
 </html>

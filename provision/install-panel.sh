@@ -49,13 +49,16 @@ echo "   panel will bind: $LAN_IP:$PANEL_PORT"
 echo "   uplinks: wifi=$IFACE_WIFI($DEV_WIFI) eth=$IFACE_ETH($DEV_ETH) lte=$IFACE_LTE($DEV_LTE)"
 
 # --- install files ---
-mkdir -p /usr/lib/nomadwrt /www/nomadwrt/cgi-bin /etc/nomadwrt
+mkdir -p /usr/lib/nomadwrt /www/nomadwrt/cgi-bin /www/nomadwrt/icons /etc/nomadwrt
 
 cp "$REPO/panel/lib/panel-lib.sh"       /usr/lib/nomadwrt/panel-lib.sh
 cp "$REPO/panel/cgi-bin/nomadwrt-api"  /www/nomadwrt/cgi-bin/nomadwrt-api
 cp "$REPO/panel/www/nomadwrt/index.html" /www/nomadwrt/index.html
 cp "$REPO/panel/www/nomadwrt/style.css"  /www/nomadwrt/style.css
 cp "$REPO/panel/www/nomadwrt/app.js"     /www/nomadwrt/app.js
+cp "$REPO/panel/www/nomadwrt/manifest.webmanifest" /www/nomadwrt/manifest.webmanifest
+cp "$REPO/panel/www/nomadwrt/sw.js"                /www/nomadwrt/sw.js
+cp "$REPO"/panel/www/nomadwrt/icons/*              /www/nomadwrt/icons/
 cp "$REPO/panel/init.d/nomadwrt-rollbackd" /etc/init.d/nomadwrt-rollbackd
 
 # strip CRLF in case the repo was checked out on Windows (breaks shebang/read)
@@ -63,7 +66,9 @@ for f in /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt/cgi-bin/nomadwrt-api /etc/
 	sed -i 's/\r$//' "$f" 2>/dev/null || true
 done
 
-chmod 644 /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt/index.html /www/nomadwrt/style.css /www/nomadwrt/app.js
+chmod 644 /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt/index.html /www/nomadwrt/style.css /www/nomadwrt/app.js \
+          /www/nomadwrt/manifest.webmanifest /www/nomadwrt/sw.js
+chmod 644 /www/nomadwrt/icons/*
 chmod 755 /www/nomadwrt/cgi-bin/nomadwrt-api /etc/init.d/nomadwrt-rollbackd
 
 # --- runtime config ---

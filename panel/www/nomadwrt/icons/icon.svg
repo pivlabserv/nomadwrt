@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="nomadwrt">
+  <title>nomadwrt</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2230"/>
+      <stop offset="1" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5aa9ff"/>
+      <stop offset="1" stop-color="#2d7fd6"/>
+    </linearGradient>
+  </defs>
+  <!-- rounded app tile (for "any" / unmasked contexts) -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- security shield: the same crest shape used in the panel's topology diagram -->
+  <g transform="translate(110,106) scale(5.6)">
+    <path d="M26 0 L52 7 V29 C52 44 40 54 26 62 C12 54 0 44 0 29 V7 Z" fill="url(#shield)"/>
+  </g>
+  <!-- secured Wi-Fi uplink: the same arc + source-dot glyph used across the panel -->
+  <g transform="translate(156,164) scale(10)" fill="none" stroke="#eef4fb" stroke-width="1.7" stroke-linecap="round">
+    <path d="M2 8a13 13 0 0 1 16 0"/>
+    <path d="M5 11.5a8 8 0 0 1 10 0"/>
+    <circle cx="10" cy="15.5" r="1.1" fill="#eef4fb" stroke="none"/>
+  </g>
+</svg>

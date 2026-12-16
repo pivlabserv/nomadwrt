@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="nomadwrt">
+  <title>nomadwrt</title>
+  <defs>
+    <radialGradient id="bgm" cx="0.5" cy="0.44" r="0.78">
+      <stop offset="0" stop-color="#1c2330"/>
+      <stop offset="1" stop-color="#0b0e13"/>
+    </radialGradient>
+    <linearGradient id="shieldm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5aa9ff"/>
+      <stop offset="1" stop-color="#2d7fd6"/>
+    </linearGradient>
+  </defs>
+  <!-- full-bleed opaque background: survives any maskable crop (circle / squircle / rounded square) -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#bgm)"/>
+  <!-- shield + Wi-Fi glyph kept inside the maskable safe zone (centre 80% circle) -->
+  <g transform="translate(136.4,113.4) scale(4.6)">
+    <path d="M26 0 L52 7 V29 C52 44 40 54 26 62 C12 54 0 44 0 29 V7 Z" fill="url(#shieldm)"/>
+  </g>
+  <g transform="translate(174,158) scale(8.2)" fill="none" stroke="#eef4fb" stroke-width="1.7" stroke-linecap="round">
+    <path d="M2 8a13 13 0 0 1 16 0"/>
+    <path d="M5 11.5a8 8 0 0 1 10 0"/>
+    <circle cx="10" cy="15.5" r="1.1" fill="#eef4fb" stroke="none"/>
+  </g>
+</svg>

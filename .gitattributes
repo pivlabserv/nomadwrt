@@ -8,3 +8,6 @@ panel/cgi-bin/* text eol=lf
 panel/init.d/* text eol=lf
 provision/* text eol=lf
 packages/* text eol=lf
+
+# Binary assets (PWA icons): never line-ending-convert or text-diff.
+*.png binary
