@@ -171,7 +171,7 @@ case "$ACTION" in
 	auth_login)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
 		auth_admin_exists || err 409 "not configured"
-		un="$(body_get user)"
+		un="$(body_get user | tr 'A-Z' 'a-z')"
 		pw="$(body_get password)"
 		auth_name_ok "$un" || err 400 "invalid username"
 		[ -n "$pw" ] || err 400 "password required"
@@ -204,7 +204,7 @@ case "$ACTION" in
 		auth_admin_exists || err 409 "set up admin first"
 		auth_throttle_blocked register && err 429 "too many sign-ups; wait a minute"
 		auth_throttle_record register
-		un="$(body_get user)"
+		un="$(body_get user | tr 'A-Z' 'a-z')"
 		np="$(body_get password)"
 		auth_name_ok "$un" || err 400 "invalid username (a-z 0-9 . _ - , max 32)"
 		[ "$un" = "$ADMIN_USER" ] && err 403 "reserved name"
@@ -249,7 +249,7 @@ case "$ACTION" in
 
 	auth_user_reset)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
-		un="$(body_get user)"
+		un="$(body_get user | tr 'A-Z' 'a-z')"
 		auth_name_ok "$un" || err 400 "invalid username"
 		[ "$un" = "$ADMIN_USER" ] && err 403 "use Change password for the admin account"
 		auth_user_exists "$un" || err 404 "no such account"

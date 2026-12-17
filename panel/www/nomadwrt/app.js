@@ -626,7 +626,7 @@
     var lf = $("auth-login-form");
     if (lf) lf.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      var un = $("auth-login-user").value.replace(/^\s+|\s+$/g, "");
+      var un = $("auth-login-user").value.replace(/^\s+|\s+$/g, "").toLowerCase();
       var pw = $("auth-login-pw").value, err = $("auth-login-err"); err.textContent = "";
       if (!un) { err.textContent = "enter a username"; return; }
       if (!pw) { err.textContent = "enter a password"; return; }
