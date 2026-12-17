@@ -59,18 +59,55 @@ json_escape() { tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 jstr() { printf '%s' "$1" | json_escape; }
 
 # ---------------------------------------------------------------------------
-# AUTH  (panel login: first-run password, sessions, change-password)
-# The password hash lives in /etc/nomadwrt/panel.auth (chmod 600, root-only,
-# NOT in the repo). Sessions are opaque random tokens in tmpfs ($STATE/sessions)
-# so they drop on reboot. The password reaches the hasher via stdin, never argv
-# (so it can't leak through `ps`); request input is NEVER eval'd.
+# AUTH  (panel accounts: admin + self-service named users, sessions, roles)
+# Each account's password hash lives in /etc/nomadwrt/users/<name> (chmod 600,
+# root-only, NOT in the repo). The "admin" account may reset/remove other
+# accounts; anyone may self-register a new name on first login (option B).
+# Sessions are opaque random tokens in tmpfs ($STATE/sessions) carrying the
+# account name, so they drop on reboot. Passwords reach the hasher via stdin,
+# never argv (no `ps` leak); request input is NEVER eval'd, and usernames are
+# charset-validated BEFORE they are ever used as a filename.
 # ---------------------------------------------------------------------------
-AUTH_FILE="${AUTH_FILE:-/etc/nomadwrt/panel.auth}"
+USERS_DIR="${USERS_DIR:-/etc/nomadwrt/users}"
+ADMIN_USER="admin"
 SESS_DIR="$STATE/sessions"
 SESS_TTL="${SESS_TTL:-43200}"               # 12h sliding session
 AUTH_S256_ROUNDS="${AUTH_S256_ROUNDS:-1000}"
 
-auth_is_configured() { [ -s "$AUTH_FILE" ]; }
+# the ONLY guard before a name becomes a filename: reject '/', '..', spaces, etc.
+auth_name_ok() {
+	case "$1" in
+		''|.|..) return 1 ;;
+		.*) return 1 ;;            # no leading dot: ls-based enumeration skips dotfiles
+		*.tmp.*) return 1 ;;       # reserved for atomic-writer temp files
+		*[!a-z0-9._-]*) return 1 ;;
+	esac
+	[ "${#1}" -le 32 ]
+}
+
+auth_user_file() { printf '%s/%s' "$USERS_DIR" "$1"; }   # caller MUST auth_name_ok first
+auth_user_exists() { auth_name_ok "$1" && [ -s "$USERS_DIR/$1" ]; }
+auth_admin_exists() { auth_user_exists "$ADMIN_USER"; }
+
+# list accounts as a JSON array. Uses `ls` (not a glob) because the CGI runs with
+# `set -f`, which would stop a *-glob from expanding inside this sourced lib.
+auth_users_json() {
+	local first=1 n
+	printf '['
+	for n in $(ls -1 "$USERS_DIR" 2>/dev/null); do
+		case "$n" in *.tmp.*) continue ;; esac
+		auth_name_ok "$n" || continue
+		[ -s "$USERS_DIR/$n" ] || continue
+		[ "$first" = 1 ] || printf ','
+		first=0
+		printf '{"name":"%s","admin":%s}' "$(jstr "$n")" "$([ "$n" = "$ADMIN_USER" ] && echo true || echo false)"
+	done
+	printf ']'
+}
+
+# account count (excludes transient writer temp files) — caps self-registration
+MAX_USERS="${MAX_USERS:-64}"
+auth_user_count() { ls -1 "$USERS_DIR" 2>/dev/null | grep -vcE '\.tmp\.'; }
 
 # salted SHA-256 fallback (only used when openssl is absent): s256$rounds$salt$hex
 auth_s256() {
@@ -100,7 +137,7 @@ auth_hash() {
 auth_verify() {
 	local stored="$1" pw="$2" salt calc
 	case "$stored" in
-		'$6$'*|'$5$'*)
+		'$6$'*)
 			command -v openssl >/dev/null 2>&1 || return 1
 			salt="$(printf '%s' "$stored" | cut -d'$' -f3)"
 			[ -n "$salt" ] || return 1
@@ -120,52 +157,68 @@ auth_verify() {
 	esac
 }
 
-auth_set_password() {
-	# $1 new password -> write hash atomically. 0 ok
-	local pw="$1" h tmp d
+auth_set_user_password() {
+	# $1 name, $2 new password -> write the account's hash atomically. 0 ok
+	local name="$1" pw="$2" h tmp
+	auth_name_ok "$name" || return 2
 	[ -n "$pw" ] || return 2
 	h="$(auth_hash "$pw")"
 	[ -n "$h" ] || return 1
-	d="$(dirname "$AUTH_FILE")"; mkdir -p "$d" 2>/dev/null
-	tmp="$AUTH_FILE.tmp.$$"
+	mkdir -p "$USERS_DIR" 2>/dev/null; chmod 700 "$USERS_DIR" 2>/dev/null
+	tmp="$USERS_DIR/$name.tmp.$$"
 	( umask 077; printf '%s\n' "$h" > "$tmp" ) 2>/dev/null || return 1
-	mv "$tmp" "$AUTH_FILE" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
-	chmod 600 "$AUTH_FILE" 2>/dev/null
+	mv "$tmp" "$USERS_DIR/$name" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
+	chmod 600 "$USERS_DIR/$name" 2>/dev/null
 	return 0
 }
 
-auth_check_password() {
-	# $1 candidate -> 0 ok
-	local stored
-	stored="$(head -n1 "$AUTH_FILE" 2>/dev/null)"
+auth_check_user_password() {
+	# $1 name, $2 candidate -> 0 ok
+	local name="$1" stored
+	auth_name_ok "$name" || return 1
+	stored="$(head -n1 "$USERS_DIR/$name" 2>/dev/null)"
 	[ -n "$stored" ] || return 1
-	auth_verify "$stored" "$1"
+	auth_verify "$stored" "$2"
+}
+
+auth_delete_user() {
+	# $1 name -> remove the account + its sessions (admin is protected). 0 ok
+	local name="$1"
+	auth_name_ok "$name" || return 2
+	[ "$name" = "$ADMIN_USER" ] && return 3
+	rm -f "$USERS_DIR/$name" 2>/dev/null
+	auth_sessions_drop_user "$name"
+	return 0
 }
 
 auth_new_session() {
-	# create a session, echo its token (48 hex chars = 24 random bytes)
-	local tok exp
+	# $1 account name -> create a session, echo its token (48 hex = 24 bytes)
+	local name="$1" tok exp
+	auth_name_ok "$name" || return 1
 	mkdir -p "$SESS_DIR" 2>/dev/null; chmod 700 "$SESS_DIR" 2>/dev/null
 	tok="$(head -c24 /dev/urandom 2>/dev/null | hexdump -e '24/1 "%02x"' 2>/dev/null)"
 	case "$tok" in ''|*[!a-f0-9]*) return 1 ;; esac
 	exp=$(( $(now) + SESS_TTL ))
-	( umask 077; printf 'exp=%s\n' "$exp" > "$SESS_DIR/$tok" ) 2>/dev/null || return 1
+	( umask 077; printf 'user=%s\nexp=%s\n' "$name" "$exp" > "$SESS_DIR/$tok" ) 2>/dev/null || return 1
 	printf '%s' "$tok"
 }
 
-auth_valid_session() {
-	# $1 token -> 0 valid (slides expiry), 1 no. Token MUST be hex: this is the
-	# only guard against path traversal via the cookie value.
-	local tok="$1" f exp
+auth_session_user() {
+	# $1 token -> echo the account name if the session is valid (slides expiry),
+	# else nothing + return 1. Token MUST be hex: the only path-traversal guard.
+	local tok="$1" f exp user
 	case "$tok" in ''|*[!a-f0-9]*) return 1 ;; esac
 	[ "${#tok}" -ge 24 ] && [ "${#tok}" -le 64 ] || return 1
 	f="$SESS_DIR/$tok"
 	[ -f "$f" ] || return 1
 	exp="$(sed -n 's/^exp=//p' "$f" 2>/dev/null)"
+	user="$(sed -n 's/^user=//p' "$f" 2>/dev/null)"
 	case "$exp" in ''|*[!0-9]*) rm -f "$f" 2>/dev/null; return 1 ;; esac
+	auth_name_ok "$user" || { rm -f "$f" 2>/dev/null; return 1; }
 	[ "$(now)" -lt "$exp" ] || { rm -f "$f" 2>/dev/null; return 1; }
-	( umask 077; printf 'exp=%s\n' "$(( $(now) + SESS_TTL ))" > "$f.tmp.$$" && mv "$f.tmp.$$" "$f" ) 2>/dev/null
-	return 0
+	auth_user_exists "$user" || { rm -f "$f" 2>/dev/null; return 1; }   # account reset/removed -> session dies
+	( umask 077; printf 'user=%s\nexp=%s\n' "$user" "$(( $(now) + SESS_TTL ))" > "$f.tmp.$$" && mv "$f.tmp.$$" "$f" ) 2>/dev/null
+	printf '%s' "$user"
 }
 
 auth_drop_session() {
@@ -174,52 +227,52 @@ auth_drop_session() {
 	rm -f "$SESS_DIR/$tok" 2>/dev/null
 }
 
-auth_drop_all_sessions() { rm -rf "$SESS_DIR" 2>/dev/null; }
+auth_sessions_drop_user() {
+	# invalidate every session for account $1 (on password change / reset / delete)
+	local name="$1" t u
+	auth_name_ok "$name" || return
+	for t in $(ls -1 "$SESS_DIR" 2>/dev/null); do
+		case "$t" in *.tmp.*) continue ;; esac
+		u="$(sed -n 's/^user=//p' "$SESS_DIR/$t" 2>/dev/null)"
+		[ "$u" = "$name" ] && rm -f "$SESS_DIR/$t" 2>/dev/null
+	done
+}
 
-# --- brute-force throttle (shared counter in tmpfs) ------------------------
-AUTH_FAILS="$STATE/auth_fails"
+# --- brute-force throttle (per account, in tmpfs) --------------------------
+AUTH_FAILS_DIR="$STATE/auth_fails"
 AUTH_FAIL_WINDOW="${AUTH_FAIL_WINDOW:-60}"
 AUTH_FAIL_MAX="${AUTH_FAIL_MAX:-10}"
 
 auth_throttle_blocked() {
-	# 0 = blocked (>= MAX failures within the window), 1 = ok to proceed. Lets the
-	# login handler reject early, BEFORE the (possibly expensive) hash, so a flood
-	# of guesses can't peg the CPU and online brute force is capped.
-	[ -f "$AUTH_FAILS" ] || return 1
-	local cutoff n
+	# $1 account -> 0 = blocked (>= MAX failures in the window), 1 = ok. Lets login
+	# reject early, BEFORE the hash, so a flood can't peg the CPU; per-account, so
+	# one name can't lock out the others.
+	local name="$1" f cutoff n
+	auth_name_ok "$name" || return 1
+	f="$AUTH_FAILS_DIR/$name"
+	[ -f "$f" ] || return 1
 	cutoff=$(( $(now) - AUTH_FAIL_WINDOW ))
-	n="$(awk -v c="$cutoff" '$1>=c{k++} END{print k+0}' "$AUTH_FAILS" 2>/dev/null)"
+	n="$(awk -v c="$cutoff" '$1>=c{k++} END{print k+0}' "$f" 2>/dev/null)"
 	[ "${n:-0}" -ge "$AUTH_FAIL_MAX" ]
 }
 
 auth_throttle_record() {
-	# record this failure, pruning entries older than the window (atomic replace)
-	local cutoff
+	local name="$1" f cutoff
+	auth_name_ok "$name" || return
+	mkdir -p "$AUTH_FAILS_DIR" 2>/dev/null; chmod 700 "$AUTH_FAILS_DIR" 2>/dev/null
+	f="$AUTH_FAILS_DIR/$name"
 	cutoff=$(( $(now) - AUTH_FAIL_WINDOW ))
 	( umask 077
-	  { awk -v c="$cutoff" '$1>=c{print}' "$AUTH_FAILS" 2>/dev/null; now; } > "$AUTH_FAILS.tmp.$$" \
-	    && mv "$AUTH_FAILS.tmp.$$" "$AUTH_FAILS"
+	  { awk -v c="$cutoff" '$1>=c{print}' "$f" 2>/dev/null; now; } > "$f.tmp.$$" \
+	    && mv "$f.tmp.$$" "$f"
 	) 2>/dev/null
 }
 
-auth_throttle_reset() { rm -f "$AUTH_FAILS" 2>/dev/null; }
-
-# --- first-run setup token (anti land-grab on an open AP) -------------------
-# install-panel.sh writes a random token to this root-only file while the panel
-# is unconfigured. While it exists, auth_setup requires it, so only someone who
-# can already read it (SSH/root) can claim the first password. Consumed on use.
-SETUP_TOKEN_FILE="${SETUP_TOKEN_FILE:-/etc/nomadwrt/panel.setup}"
-
-auth_setup_token_required() { [ -s "$SETUP_TOKEN_FILE" ]; }
-
-auth_setup_token_ok() {
-	# $1 candidate -> 0 if it matches the stored setup token
-	local want
-	want="$(head -n1 "$SETUP_TOKEN_FILE" 2>/dev/null)"
-	[ -n "$want" ] && [ "$1" = "$want" ]
+auth_throttle_reset() {
+	local name="$1"
+	auth_name_ok "$name" || return
+	rm -f "$AUTH_FAILS_DIR/$name" 2>/dev/null
 }
-
-auth_setup_token_clear() { rm -f "$SETUP_TOKEN_FILE" 2>/dev/null; }
 
 # ---------------------------------------------------------------------------
 # STATUS

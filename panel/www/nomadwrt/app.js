@@ -11,6 +11,7 @@
   var curOnion = "off";
   var curIpv6 = "on";
   var appStarted = false, authLost = false;
+  var curUser = null, curIsAdmin = false, regName = "";
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -553,6 +554,8 @@
     var cp = $("btn-passwd"); if (cp) cp.addEventListener("click", openPwModal);
     var pwf = $("pwform"); if (pwf) pwf.addEventListener("submit", submitPwChange);
     var pwc = $("pw-cancel"); if (pwc) pwc.addEventListener("click", closePwModal);
+    var ub = $("btn-users"); if (ub) ub.addEventListener("click", openUsersModal);
+    var uc = $("users-close"); if (uc) uc.addEventListener("click", closeUsersModal);
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 
@@ -561,7 +564,7 @@
     setInterval(tick, 1000);
   }
 
-  /* ---- auth (login / first-run / change password) ---- */
+  /* ---- auth (admin setup / login / register / change pw / users) ---- */
   function authPost(action, body) {
     return fetch(API + "?action=" + encodeURIComponent(action), {
       method: "POST",
@@ -581,56 +584,76 @@
   function showGate(which, st) {
     st = st || {};
     var g = $("authgate"); if (g) g.classList.remove("hidden");
-    var app = $("app"); if (app) app.classList.add("hidden");
-    var lf = $("auth-login-form"), sf = $("auth-setup-form");
-    if (which === "setup") {
-      if (lf) lf.classList.add("hidden"); if (sf) sf.classList.remove("hidden");
-      var tokf = $("auth-setup-token");
-      if (tokf) tokf.classList.toggle("hidden", !st.setup_required);
-      var a = (st.setup_required && tokf) ? tokf : $("auth-setup-pw"); if (a) a.focus();
-    } else {
-      if (sf) sf.classList.add("hidden"); if (lf) lf.classList.remove("hidden");
-      var b = $("auth-login-pw"); if (b) b.focus();
-    }
+    var ap = $("app"); if (ap) ap.classList.add("hidden");
+    var forms = { setup: "auth-setup-form", login: "auth-login-form", register: "auth-register-form" };
+    for (var k in forms) { var el = $(forms[k]); if (el) el.classList.toggle("hidden", k !== which); }
+    var focusId = which === "setup" ? "auth-setup-pw" : which === "register" ? "auth-register-pw" : "auth-login-user";
+    var f = $(focusId); if (f) f.focus();
+  }
+  function enterApp(res) {
+    curUser = (res && res.body && res.body.user) || curUser;
+    curIsAdmin = !!(res && res.body && res.body.is_admin);
+    showApp();
   }
   function showApp() {
     var g = $("authgate"); if (g) g.classList.add("hidden");
-    var app = $("app"); if (app) app.classList.remove("hidden");
+    var ap = $("app"); if (ap) ap.classList.remove("hidden");
+    var ub = $("btn-users"); if (ub) ub.classList.toggle("hidden", !curIsAdmin);
     if (!appStarted) { appStarted = true; init(); }
   }
+  function startRegister(name) {
+    regName = name;
+    var n = $("auth-register-name"); if (n) n.textContent = "'" + name + "'";
+    $("auth-register-pw").value = ""; $("auth-register-pw2").value = ""; $("auth-register-err").textContent = "";
+    showGate("register");
+  }
   function wireAuthForms() {
-    var lf = $("auth-login-form");
-    if (lf) lf.addEventListener("submit", function (ev) {
-      ev.preventDefault();
-      var pw = $("auth-login-pw").value, err = $("auth-login-err"); err.textContent = "";
-      if (!pw) return;
-      var btn = lf.querySelector("button"); btn.disabled = true;
-      authPost("auth_login", { password: pw }).then(function (res) {
-        btn.disabled = false;
-        if (res.status === 200 && res.body.ok) { $("auth-login-pw").value = ""; showApp(); }
-        else { err.textContent = res.body.error || "login failed"; }
-      }).catch(function () { btn.disabled = false; err.textContent = "login failed"; });
-    });
+    // first run: create the admin account
     var sf = $("auth-setup-form");
     if (sf) sf.addEventListener("submit", function (ev) {
       ev.preventDefault();
       var p1 = $("auth-setup-pw").value, p2 = $("auth-setup-pw2").value, err = $("auth-setup-err"); err.textContent = "";
       if (p1.length < 8) { err.textContent = "password must be at least 8 characters"; return; }
       if (p1 !== p2) { err.textContent = "passwords do not match"; return; }
-      var body = { password: p1 };
-      var tokEl = $("auth-setup-token");
-      if (tokEl && !tokEl.classList.contains("hidden")) {
-        var tv = tokEl.value.replace(/^\s+|\s+$/g, "");
-        if (!tv) { err.textContent = "enter the setup token"; return; }
-        body.token = tv;
-      }
-      var btn = sf.querySelector("button"); btn.disabled = true;
-      authPost("auth_setup", body).then(function (res) {
+      var btn = sf.querySelector("button[type=submit]"); btn.disabled = true;
+      authPost("auth_setup_admin", { password: p1 }).then(function (res) {
         btn.disabled = false;
-        if (res.status === 200 && res.body.ok) { $("auth-setup-pw").value = ""; $("auth-setup-pw2").value = ""; if (tokEl) tokEl.value = ""; showApp(); }
+        if (res.status === 200 && res.body.ok) { $("auth-setup-pw").value = ""; $("auth-setup-pw2").value = ""; enterApp(res); }
         else { err.textContent = res.body.error || "could not set password"; }
       }).catch(function () { btn.disabled = false; err.textContent = "could not set password"; });
     });
+    // login (an unknown username -> switch to the register screen)
+    var lf = $("auth-login-form");
+    if (lf) lf.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var un = $("auth-login-user").value.replace(/^\s+|\s+$/g, "");
+      var pw = $("auth-login-pw").value, err = $("auth-login-err"); err.textContent = "";
+      if (!un) { err.textContent = "enter a username"; return; }
+      if (!pw) { err.textContent = "enter a password"; return; }
+      var btn = lf.querySelector("button[type=submit]"); btn.disabled = true;
+      authPost("auth_login", { user: un, password: pw }).then(function (res) {
+        btn.disabled = false;
+        if (res.status === 200 && res.body.ok) { $("auth-login-pw").value = ""; enterApp(res); }
+        else if (res.body && res.body.register) { startRegister(un); }
+        else { err.textContent = res.body.error || "login failed"; }
+      }).catch(function () { btn.disabled = false; err.textContent = "login failed"; });
+    });
+    // register (self-service new account)
+    var rf = $("auth-register-form");
+    if (rf) rf.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var p1 = $("auth-register-pw").value, p2 = $("auth-register-pw2").value, err = $("auth-register-err"); err.textContent = "";
+      if (p1.length < 8) { err.textContent = "password must be at least 8 characters"; return; }
+      if (p1 !== p2) { err.textContent = "passwords do not match"; return; }
+      var btn = rf.querySelector("button[type=submit]"); btn.disabled = true;
+      authPost("auth_register", { user: regName, password: p1 }).then(function (res) {
+        btn.disabled = false;
+        if (res.status === 200 && res.body.ok) { $("auth-register-pw").value = ""; $("auth-register-pw2").value = ""; enterApp(res); }
+        else { err.textContent = res.body.error || "could not create account"; }
+      }).catch(function () { btn.disabled = false; err.textContent = "could not create account"; });
+    });
+    var rb = $("auth-register-back");
+    if (rb) rb.addEventListener("click", function () { showGate("login"); });
   }
   function doLogout() {
     authPost("auth_logout", {}).then(function (res) {
@@ -652,9 +675,44 @@
     var btn = $("pwform").querySelector('button[type="submit"]'); btn.disabled = true;
     authPost("auth_passwd", { old: oldp, password: n1 }).then(function (res) {
       btn.disabled = false;
-      if (res.status === 200 && res.body.ok) { closePwModal(); setStatus("panel password changed"); }
+      if (res.status === 200 && res.body.ok) { closePwModal(); setStatus("password changed"); }
       else { err.textContent = res.body.error || "could not change password"; }
     }).catch(function () { btn.disabled = false; err.textContent = "could not change password"; });
+  }
+  /* ---- users (admin only) ---- */
+  function openUsersModal() {
+    $("users-err").textContent = ""; $("users-list").textContent = "loading…";
+    $("usersmodal").classList.remove("hidden");
+    loadUsers();
+  }
+  function closeUsersModal() { $("usersmodal").classList.add("hidden"); }
+  function loadUsers() {
+    api("auth_users").then(function (r) {
+      var box = $("users-list"); box.innerHTML = "";
+      var list = (r && r.users) || [];
+      if (!list.length) { box.textContent = "no accounts"; return; }
+      list.forEach(function (u) {
+        var row = document.createElement("div"); row.className = "user-row";
+        var name = document.createElement("span"); name.className = "user-name";
+        name.textContent = u.name + (u.admin ? " (admin)" : "");
+        row.appendChild(name);
+        if (!u.admin) {
+          var b = document.createElement("button"); b.className = "btn small ghost"; b.textContent = "Reset";
+          b.addEventListener("click", function () { resetUser(u.name, b); });
+          row.appendChild(b);
+        }
+        box.appendChild(row);
+      });
+    }).catch(function () { $("users-list").textContent = "could not load accounts"; });
+  }
+  function resetUser(name, btn) {
+    if (!window.confirm("Reset account '" + name + "'? They set a new password next time they log in with that name.")) return;
+    btn.disabled = true; $("users-err").textContent = "";
+    authPost("auth_user_reset", { user: name }).then(function (res) {
+      btn.disabled = false;
+      if (res.status === 200 && res.body.ok) { loadUsers(); }
+      else { $("users-err").textContent = res.body.error || "reset failed"; }
+    }).catch(function () { btn.disabled = false; $("users-err").textContent = "reset failed"; });
   }
   function updateInsecureNote(secure) {
     var n = $("auth-insecure"); if (!n) return;
@@ -673,8 +731,8 @@
         .then(function (r) { return r.json(); })
         .then(function (s) {
           updateInsecureNote(s && s.secure);
-          if (s && s.authed) showApp();
-          else showGate(s && s.configured ? "login" : "setup", s || {});
+          if (s && s.authed) { curUser = s.user; curIsAdmin = !!s.is_admin; showApp(); }
+          else showGate(s && s.admin_exists ? "login" : "setup", s || {});
         })
         .catch(function () {
           if (++tries < 4) setTimeout(probe, 1200);

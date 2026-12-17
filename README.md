@@ -162,11 +162,13 @@ Copy `secrets.example`, fill it, keep it local.
 ## Security model
 
 - The panel binds to the **LAN address only** and runs as root (uhttpd CGI).
-- **Login required.** First run forces setting a panel password (gated by a
-  one-time, root-only setup token so nobody on an open AP can claim it first);
-  after that every action needs a session. Sessions are 192-bit random tokens in
-  a `HttpOnly`, `SameSite=Strict` cookie (`Secure` over HTTPS), with a login
-  throttle and SSH-based password recovery (`rm /etc/nomadwrt/panel.auth`).
+- **Accounts + login.** First run creates the **admin** account in the GUI; after
+  that the panel is gated — every action needs a session. Users log in by name,
+  and a new name self-registers on first login; the admin can reset or remove any
+  account from the panel. Sessions are 192-bit random tokens in a `HttpOnly`,
+  `SameSite=Strict` cookie (`Secure` over HTTPS), with a per-account login
+  throttle, a self-registration cap, and SSH recovery
+  (`rm -rf /etc/nomadwrt/users` returns the panel to first-run).
 - **HTTPS** (self-signed, see above) encrypts the password and cookie on the LAN.
 - Password hashing uses `openssl passwd -6` (`$6$` SHA-512 crypt), with a
   salted-sha256 fallback. Request input is never passed to a shell `eval`; values

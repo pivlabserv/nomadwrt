@@ -136,29 +136,13 @@ fi
 
 # --- keep panel files across sysupgrade ---
 for p in /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt \
-         /etc/nomadwrt/panel.conf /etc/nomadwrt/panel.auth /etc/init.d/nomadwrt-rollbackd; do
+         /etc/nomadwrt/panel.conf /etc/nomadwrt/users /etc/init.d/nomadwrt-rollbackd; do
 	grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
 done
 
-# --- first-run setup token (anti land-grab): while the panel has no password,
-#     setting the first one requires this root-only token, so nobody camped on
-#     an open AP can claim the router before you do. Consumed on first setup. ---
-if [ ! -s /etc/nomadwrt/panel.auth ]; then
-	if [ ! -s /etc/nomadwrt/panel.setup ]; then
-		SETUP_TOK="$(head -c8 /dev/urandom 2>/dev/null | hexdump -e '8/1 "%02x"' 2>/dev/null)"
-		[ -n "$SETUP_TOK" ] || SETUP_TOK="setup$(date +%s)"
-		( umask 077; printf '%s\n' "$SETUP_TOK" > /etc/nomadwrt/panel.setup )
-	else
-		SETUP_TOK="$(head -n1 /etc/nomadwrt/panel.setup)"
-	fi
-	echo
-	echo "   >>> FIRST-RUN PANEL SETUP TOKEN: $SETUP_TOK"
-	echo "       Enter it once on the panel's 'Set password' screen. Do it over the"
-	echo "       WPA Wi-Fi (NOMAD) or a cable — not the open AP. It is consumed on use."
-fi
-
 echo
 echo "== done. Open the panel:  http://$LAN_IP:$PANEL_PORT"
+echo "   First visit: create the admin password. New names self-register on first login."
 echo "   quick checks:"
 echo "     curl -s http://$LAN_IP:$PANEL_PORT/cgi-bin/nomadwrt-api?action=status"
 echo "     logread -e nomadwrt | tail"

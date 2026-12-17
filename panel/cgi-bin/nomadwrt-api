@@ -122,71 +122,102 @@ fi
 ACTION="$(qs_get action)"
 
 # --- auth gate -------------------------------------------------------------
-# Once a password is configured, every action except the auth handshake
-# (auth_status + auth_login) needs a valid session. Before configuration only
-# auth_status + auth_setup are reachable, so the box can't be driven unlocked.
-AUTHED=0
+# admin must exist first (first run creates it). Then auth_status/login/register
+# are open; every other action needs a session; the account-admin actions need
+# the admin account. The session carries the account name (SESS_USER).
 SESS_TOK="$(cookie_get nw_sess)"
-[ -n "$SESS_TOK" ] && auth_valid_session "$SESS_TOK" && AUTHED=1
+SESS_USER="$(auth_session_user "$SESS_TOK")"     # empty when no valid session
+IS_ADMIN=0; [ "$SESS_USER" = "$ADMIN_USER" ] && IS_ADMIN=1
 
-if auth_is_configured; then
+if auth_admin_exists; then
 	case "$ACTION" in
-		auth_status|auth_login) : ;;
-		auth_setup) err 409 "already configured" ;;
-		*) [ "$AUTHED" = 1 ] || err_auth 401 "login required" ;;
+		auth_status|auth_login|auth_register) : ;;
+		auth_setup_admin) err 409 "already configured" ;;
+		auth_users|auth_user_reset)
+			[ -n "$SESS_USER" ] || err_auth 401 "login required"
+			[ "$IS_ADMIN" = 1 ] || err 403 "admin only" ;;
+		*) [ -n "$SESS_USER" ] || err_auth 401 "login required" ;;
 	esac
 else
 	case "$ACTION" in
-		auth_status|auth_setup) : ;;
+		auth_status|auth_setup_admin) : ;;
 		*) err_auth 401 "setup required" ;;
 	esac
 fi
 
 case "$ACTION" in
 	auth_status)
-		_cfg=false; auth_is_configured && _cfg=true
-		_aut=false; [ "$AUTHED" = 1 ] && _aut=true
+		_adm=false; auth_admin_exists && _adm=true
+		_aut=false; [ -n "$SESS_USER" ] && _aut=true
+		_ia=false; [ "$IS_ADMIN" = 1 ] && _ia=true
 		_sec=false; [ "${HTTPS:-}" = "on" ] && _sec=true
-		_tok=false; { [ "$_cfg" = false ] && auth_setup_token_required; } && _tok=true
-		send 200 "{\"configured\":$_cfg,\"authed\":$_aut,\"secure\":$_sec,\"setup_required\":$_tok}"
+		send 200 "{\"admin_exists\":$_adm,\"authed\":$_aut,\"user\":\"$(jstr "$SESS_USER")\",\"is_admin\":$_ia,\"secure\":$_sec}"
 		;;
 
-	auth_setup)
+	auth_setup_admin)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
-		auth_is_configured && err 409 "already configured"
-		if auth_setup_token_required; then
-			stok="$(body_get token)"
-			auth_setup_token_ok "$stok" || { sleep 1; err 403 "wrong or missing setup token"; }
-		fi
+		auth_admin_exists && err 409 "already configured"
 		np="$(body_get password)"
 		[ -n "$np" ] || err 400 "password required"
 		[ "$(printf %s "$np" | tr -d '\000-\037')" = "$np" ] || err 400 "password: no control characters"
 		[ "${#np}" -ge 8 ]   || err 400 "password must be at least 8 characters"
 		[ "${#np}" -le 128 ] || err 400 "password too long (max 128)"
-		auth_set_password "$np" || err 500 "could not set password"
-		auth_setup_token_clear
-		tok="$(auth_new_session)"; [ -n "$tok" ] || err 500 "session failed"
-		log "panel password set (first run, from ${REMOTE_ADDR:-?})"
-		send_cookie 200 '{"ok":true,"authed":true}' "$(sess_cookie "$tok")"
+		auth_set_user_password "$ADMIN_USER" "$np" || err 500 "could not set password"
+		tok="$(auth_new_session "$ADMIN_USER")"; [ -n "$tok" ] || err 500 "session failed"
+		log "admin account created (first run, from ${REMOTE_ADDR:-?})"
+		send_cookie 200 '{"ok":true,"authed":true,"user":"admin","is_admin":true}' "$(sess_cookie "$tok")"
 		;;
 
 	auth_login)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
-		auth_is_configured || err 409 "not configured"
-		auth_throttle_blocked && err 429 "too many attempts; wait a minute"
+		auth_admin_exists || err 409 "not configured"
+		un="$(body_get user)"
 		pw="$(body_get password)"
+		auth_name_ok "$un" || err 400 "invalid username"
 		[ -n "$pw" ] || err 400 "password required"
-		if auth_check_password "$pw"; then
-			auth_throttle_reset
-			tok="$(auth_new_session)"; [ -n "$tok" ] || err 500 "session failed"
-			log "panel login ok (from ${REMOTE_ADDR:-?})"
-			send_cookie 200 '{"ok":true,"authed":true}' "$(sess_cookie "$tok")"
+		if ! auth_user_exists "$un"; then
+			send 200 "{\"error\":\"no such account\",\"register\":true,\"user\":\"$(jstr "$un")\"}"
+			exit 0
+		fi
+		if auth_throttle_blocked "$un"; then
+			# don't hard-lock an account out: with a fast hasher (openssl) just rate-limit
+			# and still verify, so the real owner's correct password gets in; hard-block
+			# only on the expensive sha256 fallback (CPU guard).
+			if command -v openssl >/dev/null 2>&1; then sleep 2; else err 429 "too many attempts; wait a minute"; fi
+		fi
+		if auth_check_user_password "$un" "$pw"; then
+			auth_throttle_reset "$un"
+			tok="$(auth_new_session "$un")"; [ -n "$tok" ] || err 500 "session failed"
+			_ia=false; [ "$un" = "$ADMIN_USER" ] && _ia=true
+			log "login ok: $un (from ${REMOTE_ADDR:-?})"
+			send_cookie 200 "{\"ok\":true,\"authed\":true,\"user\":\"$(jstr "$un")\",\"is_admin\":$_ia}" "$(sess_cookie "$tok")"
 		else
-			auth_throttle_record
+			auth_throttle_record "$un"
 			sleep 1
-			log "panel login failed (from ${REMOTE_ADDR:-?})"
+			log "login failed: $un (from ${REMOTE_ADDR:-?})"
 			err 401 "wrong password"
 		fi
+		;;
+
+	auth_register)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		auth_admin_exists || err 409 "set up admin first"
+		auth_throttle_blocked register && err 429 "too many sign-ups; wait a minute"
+		auth_throttle_record register
+		un="$(body_get user)"
+		np="$(body_get password)"
+		auth_name_ok "$un" || err 400 "invalid username (a-z 0-9 . _ - , max 32)"
+		[ "$un" = "$ADMIN_USER" ] && err 403 "reserved name"
+		auth_user_exists "$un" && err 409 "account already exists"
+		[ "$(auth_user_count)" -lt "$MAX_USERS" ] || err 409 "account limit reached"
+		[ -n "$np" ] || err 400 "password required"
+		[ "$(printf %s "$np" | tr -d '\000-\037')" = "$np" ] || err 400 "password: no control characters"
+		[ "${#np}" -ge 8 ]   || err 400 "password must be at least 8 characters"
+		[ "${#np}" -le 128 ] || err 400 "password too long (max 128)"
+		auth_set_user_password "$un" "$np" || err 500 "could not create account"
+		tok="$(auth_new_session "$un")"; [ -n "$tok" ] || err 500 "session failed"
+		log "account created: $un (from ${REMOTE_ADDR:-?})"
+		send_cookie 200 "{\"ok\":true,\"authed\":true,\"user\":\"$(jstr "$un")\",\"is_admin\":false}" "$(sess_cookie "$tok")"
 		;;
 
 	auth_logout)
@@ -197,18 +228,34 @@ case "$ACTION" in
 
 	auth_passwd)
 		[ "$METHOD" = "POST" ] || err 405 "post required"
+		# the gate guaranteed a valid session -> $SESS_USER is the logged-in account
 		op="$(body_get old)"; np="$(body_get password)"
 		[ -n "$op" ] || err 400 "current password required"
 		[ -n "$np" ] || err 400 "new password required"
 		[ "$(printf %s "$np" | tr -d '\000-\037')" = "$np" ] || err 400 "new password: no control characters"
 		[ "${#np}" -ge 8 ]   || err 400 "new password must be at least 8 characters"
 		[ "${#np}" -le 128 ] || err 400 "new password too long (max 128)"
-		auth_check_password "$op" || { sleep 1; err 403 "current password is wrong"; }
-		auth_set_password "$np" || err 500 "could not change password"
-		auth_drop_all_sessions
-		tok="$(auth_new_session)"; [ -n "$tok" ] || err 500 "session failed"
-		log "panel password changed; sessions reset"
+		auth_check_user_password "$SESS_USER" "$op" || { sleep 1; err 403 "current password is wrong"; }
+		auth_set_user_password "$SESS_USER" "$np" || err 500 "could not change password"
+		auth_sessions_drop_user "$SESS_USER"
+		tok="$(auth_new_session "$SESS_USER")"; [ -n "$tok" ] || err 500 "session failed"
+		log "password changed: $SESS_USER"
 		send_cookie 200 '{"ok":true}' "$(sess_cookie "$tok")"
+		;;
+
+	auth_users)
+		send 200 "{\"users\":$(auth_users_json),\"me\":\"$(jstr "$SESS_USER")\"}"
+		;;
+
+	auth_user_reset)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		un="$(body_get user)"
+		auth_name_ok "$un" || err 400 "invalid username"
+		[ "$un" = "$ADMIN_USER" ] && err 403 "use Change password for the admin account"
+		auth_user_exists "$un" || err 404 "no such account"
+		auth_delete_user "$un" || err 500 "reset failed"
+		log "admin reset account: $un"
+		send 200 '{"ok":true}'
 		;;
 
 	status)
