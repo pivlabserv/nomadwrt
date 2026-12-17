@@ -10,6 +10,7 @@
   var lastPortalCheck = 0;
   var curOnion = "off";
   var curIpv6 = "on";
+  var appStarted = false, authLost = false;
 
   var $ = function (id) { return document.getElementById(id); };
   function setText(id, t) { var e = $(id); if (e) e.textContent = t; }
@@ -54,7 +55,14 @@
       opts.headers = { "Content-Type": "application/x-www-form-urlencoded" };
       opts.body = body ? new URLSearchParams(body).toString() : "";
     }
-    return fetch(url, opts).then(function (r) { return r.json(); });
+    return fetch(url, opts).then(function (r) {
+      return r.json().then(function (j) {
+        // this uhttpd sends HTTP 200 even for gated replies, so detect an
+        // expired/absent session from the body marker (or a real 401 elsewhere)
+        if (r.status === 401 || (j && j.need_auth)) { onAuthLost(); return Promise.reject({ authLost: true }); }
+        return j;
+      });
+    });
   }
 
   function fmtAge(s) {
@@ -541,6 +549,10 @@
     onClick("t-tether", function () { connectUplink("tether"); });
     var apb = $("btn-aps"); if (apb) apb.addEventListener("click", loadAps);
     loadAps();
+    var lo = $("btn-logout"); if (lo) lo.addEventListener("click", doLogout);
+    var cp = $("btn-passwd"); if (cp) cp.addEventListener("click", openPwModal);
+    var pwf = $("pwform"); if (pwf) pwf.addEventListener("submit", submitPwChange);
+    var pwc = $("pw-cancel"); if (pwc) pwc.addEventListener("click", closePwModal);
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 
@@ -549,6 +561,118 @@
     setInterval(tick, 1000);
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  /* ---- auth (login / first-run / change password) ---- */
+  function authPost(action, body) {
+    return fetch(API + "?action=" + encodeURIComponent(action), {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      cache: "no-store",
+      body: new URLSearchParams(body || {}).toString()
+    }).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, body: j || {} }; },
+                           function () { return { status: r.status, body: {} }; });
+    });
+  }
+  function onAuthLost() {
+    if (authLost) return;
+    authLost = true;              // session expired/revoked -> reload to the login screen
+    try { location.reload(); } catch (e) {}
+  }
+  function showGate(which, st) {
+    st = st || {};
+    var g = $("authgate"); if (g) g.classList.remove("hidden");
+    var app = $("app"); if (app) app.classList.add("hidden");
+    var lf = $("auth-login-form"), sf = $("auth-setup-form");
+    if (which === "setup") {
+      if (lf) lf.classList.add("hidden"); if (sf) sf.classList.remove("hidden");
+      var tokf = $("auth-setup-token");
+      if (tokf) tokf.classList.toggle("hidden", !st.setup_required);
+      var a = (st.setup_required && tokf) ? tokf : $("auth-setup-pw"); if (a) a.focus();
+    } else {
+      if (sf) sf.classList.add("hidden"); if (lf) lf.classList.remove("hidden");
+      var b = $("auth-login-pw"); if (b) b.focus();
+    }
+  }
+  function showApp() {
+    var g = $("authgate"); if (g) g.classList.add("hidden");
+    var app = $("app"); if (app) app.classList.remove("hidden");
+    if (!appStarted) { appStarted = true; init(); }
+  }
+  function wireAuthForms() {
+    var lf = $("auth-login-form");
+    if (lf) lf.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var pw = $("auth-login-pw").value, err = $("auth-login-err"); err.textContent = "";
+      if (!pw) return;
+      var btn = lf.querySelector("button"); btn.disabled = true;
+      authPost("auth_login", { password: pw }).then(function (res) {
+        btn.disabled = false;
+        if (res.status === 200 && res.body.ok) { $("auth-login-pw").value = ""; showApp(); }
+        else { err.textContent = res.body.error || "login failed"; }
+      }).catch(function () { btn.disabled = false; err.textContent = "login failed"; });
+    });
+    var sf = $("auth-setup-form");
+    if (sf) sf.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var p1 = $("auth-setup-pw").value, p2 = $("auth-setup-pw2").value, err = $("auth-setup-err"); err.textContent = "";
+      if (p1.length < 8) { err.textContent = "password must be at least 8 characters"; return; }
+      if (p1 !== p2) { err.textContent = "passwords do not match"; return; }
+      var body = { password: p1 };
+      var tokEl = $("auth-setup-token");
+      if (tokEl && !tokEl.classList.contains("hidden")) {
+        var tv = tokEl.value.replace(/^\s+|\s+$/g, "");
+        if (!tv) { err.textContent = "enter the setup token"; return; }
+        body.token = tv;
+      }
+      var btn = sf.querySelector("button"); btn.disabled = true;
+      authPost("auth_setup", body).then(function (res) {
+        btn.disabled = false;
+        if (res.status === 200 && res.body.ok) { $("auth-setup-pw").value = ""; $("auth-setup-pw2").value = ""; if (tokEl) tokEl.value = ""; showApp(); }
+        else { err.textContent = res.body.error || "could not set password"; }
+      }).catch(function () { btn.disabled = false; err.textContent = "could not set password"; });
+    });
+  }
+  function doLogout() {
+    authPost("auth_logout", {}).then(function (res) {
+      if (res.status === 200) location.reload();
+      else setStatus("logout failed — try again");
+    }).catch(function () { setStatus("logout failed — check connection"); });
+  }
+  function openPwModal() {
+    $("pw-old").value = ""; $("pw-new").value = ""; $("pw-new2").value = ""; $("pw-err").textContent = "";
+    $("pwmodal").classList.remove("hidden"); $("pw-old").focus();
+  }
+  function closePwModal() { $("pwmodal").classList.add("hidden"); }
+  function submitPwChange(ev) {
+    ev.preventDefault();
+    var oldp = $("pw-old").value, n1 = $("pw-new").value, n2 = $("pw-new2").value, err = $("pw-err"); err.textContent = "";
+    if (!oldp) { err.textContent = "enter your current password"; return; }
+    if (n1.length < 8) { err.textContent = "new password must be at least 8 characters"; return; }
+    if (n1 !== n2) { err.textContent = "new passwords do not match"; return; }
+    var btn = $("pwform").querySelector('button[type="submit"]'); btn.disabled = true;
+    authPost("auth_passwd", { old: oldp, password: n1 }).then(function (res) {
+      btn.disabled = false;
+      if (res.status === 200 && res.body.ok) { closePwModal(); setStatus("panel password changed"); }
+      else { err.textContent = res.body.error || "could not change password"; }
+    }).catch(function () { btn.disabled = false; err.textContent = "could not change password"; });
+  }
+  function bootAuth() {
+    wireAuthForms();
+    var tries = 0;
+    (function probe() {
+      fetch(API + "?action=auth_status", { cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (s && s.authed) showApp();
+          else showGate(s && s.configured ? "login" : "setup", s || {});
+        })
+        .catch(function () {
+          if (++tries < 4) setTimeout(probe, 1200);
+          else showGate("login", {});   // last resort after repeated failures
+        });
+    })();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootAuth);
+  else bootAuth();
 })();

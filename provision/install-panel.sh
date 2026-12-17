@@ -25,6 +25,15 @@ echo "   repo: $REPO"
 command -v uci >/dev/null 2>&1 || { echo "!! uci missing. Abort."; exit 1; }
 command -v uhttpd >/dev/null 2>&1 || echo "   note: uhttpd binary not found yet — run 'apk add uhttpd' if the instance fails to start."
 
+# --- ensure a strong password hasher for the panel login (openssl -> $6$ crypt).
+#     The panel falls back to a salted-sha256 hash if this is ever missing, but
+#     $6$ (SHA-512 crypt) is preferred. Best-effort; never aborts the install. ---
+if ! command -v openssl >/dev/null 2>&1; then
+	echo "   installing openssl-util (panel password hashing)…"
+	{ apk update && apk add openssl-util; } >/dev/null 2>&1 \
+		|| echo "   note: openssl-util not installed — panel will use the sha256 fallback"
+fi
+
 # --- device profile: from secrets.local if present, else auto-detect ---
 IFACE_WIFI="wwan"; IFACE_ETH="wan"; IFACE_LTE="wwan_lte"
 DEV_WIFI="phy1-sta0"; DEV_ETH="eth0"; DEV_LTE="wwan0"; DEV_TETHER="usb0"; IFACE_TETHER="tethering"
@@ -121,9 +130,26 @@ uci commit uhttpd
 
 # --- keep panel files across sysupgrade ---
 for p in /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt \
-         /etc/nomadwrt/panel.conf /etc/init.d/nomadwrt-rollbackd; do
+         /etc/nomadwrt/panel.conf /etc/nomadwrt/panel.auth /etc/init.d/nomadwrt-rollbackd; do
 	grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
 done
+
+# --- first-run setup token (anti land-grab): while the panel has no password,
+#     setting the first one requires this root-only token, so nobody camped on
+#     an open AP can claim the router before you do. Consumed on first setup. ---
+if [ ! -s /etc/nomadwrt/panel.auth ]; then
+	if [ ! -s /etc/nomadwrt/panel.setup ]; then
+		SETUP_TOK="$(head -c8 /dev/urandom 2>/dev/null | hexdump -e '8/1 "%02x"' 2>/dev/null)"
+		[ -n "$SETUP_TOK" ] || SETUP_TOK="setup$(date +%s)"
+		( umask 077; printf '%s\n' "$SETUP_TOK" > /etc/nomadwrt/panel.setup )
+	else
+		SETUP_TOK="$(head -n1 /etc/nomadwrt/panel.setup)"
+	fi
+	echo
+	echo "   >>> FIRST-RUN PANEL SETUP TOKEN: $SETUP_TOK"
+	echo "       Enter it once on the panel's 'Set password' screen. Do it over the"
+	echo "       WPA Wi-Fi (NOMAD) or a cable — not the open AP. It is consumed on use."
+fi
 
 echo
 echo "== done. Open the panel:  http://$LAN_IP:$PANEL_PORT"

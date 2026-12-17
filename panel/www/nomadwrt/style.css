@@ -200,3 +200,35 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .ap-toggle.off:hover{border-color:var(--red)}
 /* Save (left) + Change password (right) on one row */
 .aprow.actions.two-btn{flex-direction:row;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* --- auth gate (login / first-run password) + change-password modal --- */
+.authgate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+  background:var(--bg);padding:24px}
+.authbox{width:100%;max-width:340px;display:flex;flex-direction:column;gap:14px;text-align:center}
+.authbrand{font-size:30px;font-weight:700;letter-spacing:-.5px;margin-bottom:2px}
+.authbrand span{color:var(--accent)}
+.authform{display:flex;flex-direction:column;gap:10px}
+.authmsg{font-size:13px;color:var(--muted);margin:0 0 2px;line-height:1.5}
+.authmsg strong{color:var(--tx)}
+.authform input{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--tx);
+  padding:12px 13px;font-size:15px;width:100%}
+.authform input:focus{outline:none;border-color:var(--accent)}
+.autherr{font-size:12px;color:#ffb4ae;min-height:15px}
+
+/* header actions (change password / log out) */
+.top{align-items:center;flex-wrap:wrap;gap:6px 10px}
+.top-right{display:flex;align-items:center;gap:8px;margin-left:auto}
+.top-right .dev{margin-right:2px}
+@media (max-width:480px){.top-right .dev{display:none}}
+
+/* change-password modal */
+.modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.55);padding:24px}
+.modal-box{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:18px 18px 16px;width:100%;max-width:340px}
+.modal-box h3{margin:0 0 14px;font-size:16px;font-weight:600}
+.modal-box form{display:flex;flex-direction:column;gap:10px}
+.modal-box input{background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--tx);
+  padding:11px 12px;font-size:15px}
+.modal-box input:focus{outline:none;border-color:var(--accent)}
+.modal-actions{display:flex;gap:10px;margin-top:4px}

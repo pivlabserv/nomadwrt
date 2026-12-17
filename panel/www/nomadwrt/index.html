@@ -20,11 +20,36 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main class="wrap">
+<!-- auth gate: login / first-run password (shown by app.js until authenticated) -->
+<div id="authgate" class="authgate hidden">
+  <div class="authbox">
+    <div class="authbrand">nomad<span>wrt</span></div>
+    <form id="auth-login-form" class="authform hidden" autocomplete="on">
+      <p class="authmsg">Enter the panel password to continue.</p>
+      <input id="auth-login-pw" type="password" placeholder="password" autocomplete="current-password" required>
+      <button type="submit" class="btn ok wide">Unlock</button>
+      <div id="auth-login-err" class="autherr"></div>
+    </form>
+    <form id="auth-setup-form" class="authform hidden" autocomplete="off">
+      <p class="authmsg"><strong>Set a panel password</strong><br>Required before you can use nomadwrt.</p>
+      <input id="auth-setup-token" class="hidden" type="text" placeholder="setup token (shown by the installer / via SSH)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input id="auth-setup-pw" type="password" placeholder="new password (min 8 characters)" autocomplete="new-password" required>
+      <input id="auth-setup-pw2" type="password" placeholder="repeat password" autocomplete="new-password" required>
+      <button type="submit" class="btn ok wide">Set password &amp; enter</button>
+      <div id="auth-setup-err" class="autherr"></div>
+    </form>
+  </div>
+</div>
+
+<main class="wrap hidden" id="app">
 
   <header class="top">
     <div class="brand">nomad<span>wrt</span></div>
-    <div class="dev" id="devline">&nbsp;</div>
+    <div class="top-right">
+      <span class="dev" id="devline">&nbsp;</span>
+      <button id="btn-passwd" class="btn small ghost">Change password</button>
+      <button id="btn-logout" class="btn small ghost">Log out</button>
+    </div>
   </header>
 
   <!-- live topology: uplinks (left) -> router (VPN + onion) -> APs (right) -->
@@ -290,6 +315,23 @@
     <span id="status-line" class="muted">connecting&hellip;</span>
     <span class="muted">LAN-only &middot; authorized use only</span>
   </footer>
+
+  <!-- change panel password -->
+  <div id="pwmodal" class="modal hidden">
+    <div class="modal-box">
+      <h3>Change panel password</h3>
+      <form id="pwform" autocomplete="off">
+        <input id="pw-old" type="password" placeholder="current password" autocomplete="current-password" required>
+        <input id="pw-new" type="password" placeholder="new password (min 8)" autocomplete="new-password" required>
+        <input id="pw-new2" type="password" placeholder="repeat new password" autocomplete="new-password" required>
+        <div class="modal-actions">
+          <button type="submit" class="btn ok">Change password</button>
+          <button type="button" id="pw-cancel" class="btn ghost">Cancel</button>
+        </div>
+        <div id="pw-err" class="autherr"></div>
+      </form>
+    </div>
+  </div>
 
 </main>
 <script src="app.js"></script>

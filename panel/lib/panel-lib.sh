@@ -59,6 +59,169 @@ json_escape() { tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 jstr() { printf '%s' "$1" | json_escape; }
 
 # ---------------------------------------------------------------------------
+# AUTH  (panel login: first-run password, sessions, change-password)
+# The password hash lives in /etc/nomadwrt/panel.auth (chmod 600, root-only,
+# NOT in the repo). Sessions are opaque random tokens in tmpfs ($STATE/sessions)
+# so they drop on reboot. The password reaches the hasher via stdin, never argv
+# (so it can't leak through `ps`); request input is NEVER eval'd.
+# ---------------------------------------------------------------------------
+AUTH_FILE="${AUTH_FILE:-/etc/nomadwrt/panel.auth}"
+SESS_DIR="$STATE/sessions"
+SESS_TTL="${SESS_TTL:-43200}"               # 12h sliding session
+AUTH_S256_ROUNDS="${AUTH_S256_ROUNDS:-1000}"
+
+auth_is_configured() { [ -s "$AUTH_FILE" ]; }
+
+# salted SHA-256 fallback (only used when openssl is absent): s256$rounds$salt$hex
+auth_s256() {
+	local salt="$1" pw="$2" r="${3:-$AUTH_S256_ROUNDS}" h i=0
+	h="$(printf '%s' "$salt:$pw" | sha256sum 2>/dev/null | cut -d' ' -f1)"
+	[ -n "$h" ] || return 1
+	while [ "$i" -lt "$r" ]; do
+		h="$(printf '%s' "$h:$salt" | sha256sum 2>/dev/null | cut -d' ' -f1)"
+		i=$((i+1))
+	done
+	printf 's256$%s$%s$%s' "$r" "$salt" "$h"
+}
+
+# hash a password -> scheme-tagged string ($6$... crypt when openssl is present)
+auth_hash() {
+	local pw="$1" salt
+	salt="$(head -c6 /dev/urandom 2>/dev/null | hexdump -e '6/1 "%02x"' 2>/dev/null)"
+	[ -n "$salt" ] || salt="s$(now)$$"
+	if command -v openssl >/dev/null 2>&1; then
+		printf '%s' "$pw" | openssl passwd -6 -salt "$salt" -stdin 2>/dev/null
+	else
+		auth_s256 "$salt" "$pw"
+	fi
+}
+
+# verify a candidate password against a stored hash -> 0 ok, 1 no
+auth_verify() {
+	local stored="$1" pw="$2" salt calc
+	case "$stored" in
+		'$6$'*|'$5$'*)
+			command -v openssl >/dev/null 2>&1 || return 1
+			salt="$(printf '%s' "$stored" | cut -d'$' -f3)"
+			[ -n "$salt" ] || return 1
+			calc="$(printf '%s' "$pw" | openssl passwd -6 -salt "$salt" -stdin 2>/dev/null)"
+			[ -n "$calc" ] && [ "$calc" = "$stored" ]
+			;;
+		s256\$*)
+			local sr
+			sr="$(printf '%s' "$stored" | cut -d'$' -f2)"
+			salt="$(printf '%s' "$stored" | cut -d'$' -f3)"
+			[ -n "$salt" ] || return 1
+			case "$sr" in ''|*[!0-9]*) sr="$AUTH_S256_ROUNDS" ;; esac
+			calc="$(auth_s256 "$salt" "$pw" "$sr")"
+			[ -n "$calc" ] && [ "$calc" = "$stored" ]
+			;;
+		*) return 1 ;;
+	esac
+}
+
+auth_set_password() {
+	# $1 new password -> write hash atomically. 0 ok
+	local pw="$1" h tmp d
+	[ -n "$pw" ] || return 2
+	h="$(auth_hash "$pw")"
+	[ -n "$h" ] || return 1
+	d="$(dirname "$AUTH_FILE")"; mkdir -p "$d" 2>/dev/null
+	tmp="$AUTH_FILE.tmp.$$"
+	( umask 077; printf '%s\n' "$h" > "$tmp" ) 2>/dev/null || return 1
+	mv "$tmp" "$AUTH_FILE" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
+	chmod 600 "$AUTH_FILE" 2>/dev/null
+	return 0
+}
+
+auth_check_password() {
+	# $1 candidate -> 0 ok
+	local stored
+	stored="$(head -n1 "$AUTH_FILE" 2>/dev/null)"
+	[ -n "$stored" ] || return 1
+	auth_verify "$stored" "$1"
+}
+
+auth_new_session() {
+	# create a session, echo its token (48 hex chars = 24 random bytes)
+	local tok exp
+	mkdir -p "$SESS_DIR" 2>/dev/null; chmod 700 "$SESS_DIR" 2>/dev/null
+	tok="$(head -c24 /dev/urandom 2>/dev/null | hexdump -e '24/1 "%02x"' 2>/dev/null)"
+	case "$tok" in ''|*[!a-f0-9]*) return 1 ;; esac
+	exp=$(( $(now) + SESS_TTL ))
+	( umask 077; printf 'exp=%s\n' "$exp" > "$SESS_DIR/$tok" ) 2>/dev/null || return 1
+	printf '%s' "$tok"
+}
+
+auth_valid_session() {
+	# $1 token -> 0 valid (slides expiry), 1 no. Token MUST be hex: this is the
+	# only guard against path traversal via the cookie value.
+	local tok="$1" f exp
+	case "$tok" in ''|*[!a-f0-9]*) return 1 ;; esac
+	[ "${#tok}" -ge 24 ] && [ "${#tok}" -le 64 ] || return 1
+	f="$SESS_DIR/$tok"
+	[ -f "$f" ] || return 1
+	exp="$(sed -n 's/^exp=//p' "$f" 2>/dev/null)"
+	case "$exp" in ''|*[!0-9]*) rm -f "$f" 2>/dev/null; return 1 ;; esac
+	[ "$(now)" -lt "$exp" ] || { rm -f "$f" 2>/dev/null; return 1; }
+	( umask 077; printf 'exp=%s\n' "$(( $(now) + SESS_TTL ))" > "$f.tmp.$$" && mv "$f.tmp.$$" "$f" ) 2>/dev/null
+	return 0
+}
+
+auth_drop_session() {
+	local tok="$1"
+	case "$tok" in ''|*[!a-f0-9]*) return ;; esac
+	rm -f "$SESS_DIR/$tok" 2>/dev/null
+}
+
+auth_drop_all_sessions() { rm -rf "$SESS_DIR" 2>/dev/null; }
+
+# --- brute-force throttle (shared counter in tmpfs) ------------------------
+AUTH_FAILS="$STATE/auth_fails"
+AUTH_FAIL_WINDOW="${AUTH_FAIL_WINDOW:-60}"
+AUTH_FAIL_MAX="${AUTH_FAIL_MAX:-10}"
+
+auth_throttle_blocked() {
+	# 0 = blocked (>= MAX failures within the window), 1 = ok to proceed. Lets the
+	# login handler reject early, BEFORE the (possibly expensive) hash, so a flood
+	# of guesses can't peg the CPU and online brute force is capped.
+	[ -f "$AUTH_FAILS" ] || return 1
+	local cutoff n
+	cutoff=$(( $(now) - AUTH_FAIL_WINDOW ))
+	n="$(awk -v c="$cutoff" '$1>=c{k++} END{print k+0}' "$AUTH_FAILS" 2>/dev/null)"
+	[ "${n:-0}" -ge "$AUTH_FAIL_MAX" ]
+}
+
+auth_throttle_record() {
+	# record this failure, pruning entries older than the window (atomic replace)
+	local cutoff
+	cutoff=$(( $(now) - AUTH_FAIL_WINDOW ))
+	( umask 077
+	  { awk -v c="$cutoff" '$1>=c{print}' "$AUTH_FAILS" 2>/dev/null; now; } > "$AUTH_FAILS.tmp.$$" \
+	    && mv "$AUTH_FAILS.tmp.$$" "$AUTH_FAILS"
+	) 2>/dev/null
+}
+
+auth_throttle_reset() { rm -f "$AUTH_FAILS" 2>/dev/null; }
+
+# --- first-run setup token (anti land-grab on an open AP) -------------------
+# install-panel.sh writes a random token to this root-only file while the panel
+# is unconfigured. While it exists, auth_setup requires it, so only someone who
+# can already read it (SSH/root) can claim the first password. Consumed on use.
+SETUP_TOKEN_FILE="${SETUP_TOKEN_FILE:-/etc/nomadwrt/panel.setup}"
+
+auth_setup_token_required() { [ -s "$SETUP_TOKEN_FILE" ]; }
+
+auth_setup_token_ok() {
+	# $1 candidate -> 0 if it matches the stored setup token
+	local want
+	want="$(head -n1 "$SETUP_TOKEN_FILE" 2>/dev/null)"
+	[ -n "$want" ] && [ "$1" = "$want" ]
+}
+
+auth_setup_token_clear() { rm -f "$SETUP_TOKEN_FILE" 2>/dev/null; }
+
+# ---------------------------------------------------------------------------
 # STATUS
 # ---------------------------------------------------------------------------
 

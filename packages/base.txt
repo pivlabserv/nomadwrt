@@ -11,6 +11,10 @@
 # web panel server
 uhttpd
 
+# panel login: openssl provides $6$ (SHA-512 crypt) password hashing for the
+# panel set-password / login flow (the panel falls back to salted sha256 if absent)
+openssl-util
+
 # VPN (WireGuard) — tunnel + fail-closed killswitch
 wireguard-tools
 kmod-wireguard
