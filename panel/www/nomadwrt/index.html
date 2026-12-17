@@ -274,6 +274,27 @@
     <p class="hint">NetBird / Tailscale = out-of-band lifeline. Lab (WireGuard) = direct P2P to your lab &mdash; authorized testing only.</p>
   </section>
 
+  <!-- VPN WireGuard profiles (admin only) -->
+  <section class="block hidden" id="vpnblock">
+    <div class="block-head">
+      <h2>VPN (WireGuard)</h2>
+      <button id="btn-vpn-import" class="btn small">Import profile</button>
+    </div>
+    <div id="vpn-list" class="vpn-list"><div class="muted small">loading&hellip;</div></div>
+    <form id="vpn-import-form" class="vpnform hidden" autocomplete="off">
+      <input id="vpn-name" type="text" placeholder="profile name (e.g. home)" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <textarea id="vpn-conf" rows="7" spellcheck="false" placeholder="Paste a WireGuard .conf, or choose a file below:&#10;&#10;[Interface]&#10;PrivateKey = ...&#10;Address = 10.0.0.2/32&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = host:51820&#10;AllowedIPs = 0.0.0.0/0"></textarea>
+      <div class="vpnform-row">
+        <input id="vpn-file" type="file" accept=".conf,text/plain">
+        <span class="spacer"></span>
+        <button type="submit" class="btn ok">Import</button>
+        <button type="button" id="vpn-import-cancel" class="btn ghost">Cancel</button>
+      </div>
+      <div id="vpn-err" class="autherr"></div>
+    </form>
+    <p class="hint">The private key stays on the router (never leaves it). <strong>Connect</strong> switches the tunnel and auto-reverts if the new server doesn&rsquo;t hand-shake; the kill switch stays on throughout.</p>
+  </section>
+
   <!-- uplink switch -->
   <section class="block">
     <h2>Switch uplink</h2>

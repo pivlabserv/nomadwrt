@@ -136,7 +136,8 @@ fi
 
 # --- keep panel files across sysupgrade ---
 for p in /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt \
-         /etc/nomadwrt/panel.conf /etc/nomadwrt/users /etc/init.d/nomadwrt-rollbackd; do
+         /etc/nomadwrt/panel.conf /etc/nomadwrt/users /etc/nomadwrt/vpn.d /etc/nomadwrt/vpn.active \
+         /etc/init.d/nomadwrt-rollbackd; do
 	grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
 done
 

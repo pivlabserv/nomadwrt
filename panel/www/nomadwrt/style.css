@@ -241,3 +241,20 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
 .user-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
 .user-name{font-weight:600;word-break:break-all}
 .usershint{margin:0 0 10px}
+
+/* VPN (WireGuard) profiles */
+.vpn-list{display:flex;flex-direction:column;gap:8px;margin-bottom:4px}
+.vpn-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.vpn-row.active{border-color:rgba(46,160,67,.55);background:rgba(46,160,67,.08)}
+.vpn-meta{min-width:0}
+.vpn-name{font-weight:600;display:flex;align-items:center;gap:6px}
+.vpn-ep{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vpn-acts{display:flex;gap:8px;flex:0 0 auto}
+.vpnform{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.vpnform input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--tx);padding:11px 12px;font-size:15px}
+.vpnform input[type=text]:focus{outline:none;border-color:var(--accent)}
+.vpnform textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--tx);padding:11px 12px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;min-height:120px}
+.vpnform textarea:focus{outline:none;border-color:var(--accent)}
+.vpnform-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vpnform-row .spacer{flex:1 1 auto}
+.vpnform input[type=file]{font-size:12px;color:var(--muted);max-width:60%}

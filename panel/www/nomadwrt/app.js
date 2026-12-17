@@ -556,6 +556,11 @@
     var pwc = $("pw-cancel"); if (pwc) pwc.addEventListener("click", closePwModal);
     var ub = $("btn-users"); if (ub) ub.addEventListener("click", openUsersModal);
     var uc = $("users-close"); if (uc) uc.addEventListener("click", closeUsersModal);
+    var vi = $("btn-vpn-import"); if (vi) vi.addEventListener("click", toggleVpnImport);
+    var vcan = $("vpn-import-cancel"); if (vcan) vcan.addEventListener("click", hideVpnImport);
+    var vform = $("vpn-import-form"); if (vform) vform.addEventListener("submit", submitVpnImport);
+    var vfile = $("vpn-file"); if (vfile) vfile.addEventListener("change", vpnFilePicked);
+    if (curIsAdmin) loadVpn();
     $("joinform").addEventListener("submit", submitJoin);
     $("join-cancel").addEventListener("click", function () { $("joinform").classList.add("hidden"); });
 
@@ -599,6 +604,7 @@
     var g = $("authgate"); if (g) g.classList.add("hidden");
     var ap = $("app"); if (ap) ap.classList.remove("hidden");
     var ub = $("btn-users"); if (ub) ub.classList.toggle("hidden", !curIsAdmin);
+    var vb = $("vpnblock"); if (vb) vb.classList.toggle("hidden", !curIsAdmin);
     if (!appStarted) { appStarted = true; init(); }
   }
   function startRegister(name) {
@@ -713,6 +719,78 @@
       if (res.status === 200 && res.body.ok) { loadUsers(); }
       else { $("users-err").textContent = res.body.error || "reset failed"; }
     }).catch(function () { btn.disabled = false; $("users-err").textContent = "reset failed"; });
+  }
+  /* ---- VPN WireGuard profiles (admin) ---- */
+  function loadVpn() {
+    var box = $("vpn-list"); if (!box) return;
+    api("vpn_profiles").then(function (r) {
+      var list = (r && r.profiles) || [];
+      box.innerHTML = "";
+      if (!list.length) { box.innerHTML = '<div class="muted small">No profiles yet — import a WireGuard .conf.</div>'; return; }
+      list.forEach(function (p) {
+        var row = document.createElement("div"); row.className = "vpn-row" + (p.active ? " active" : "");
+        var meta = document.createElement("div"); meta.className = "vpn-meta";
+        var nm = document.createElement("div"); nm.className = "vpn-name"; nm.textContent = p.name;
+        if (p.active) { var bd = document.createElement("span"); bd.className = "badge ok"; bd.textContent = "active"; nm.appendChild(document.createTextNode(" ")); nm.appendChild(bd); }
+        var ep = document.createElement("div"); ep.className = "vpn-ep muted small mono"; ep.textContent = p.endpoint || "";
+        meta.appendChild(nm); meta.appendChild(ep);
+        var acts = document.createElement("div"); acts.className = "vpn-acts";
+        var con = document.createElement("button"); con.className = "btn small ok"; con.textContent = p.active ? "Reconnect" : "Connect";
+        con.addEventListener("click", function () { connectVpn(p.name, con); });
+        var del = document.createElement("button"); del.className = "btn small ghost"; del.textContent = "Delete";
+        del.addEventListener("click", function () { deleteVpn(p.name, del); });
+        acts.appendChild(con); acts.appendChild(del);
+        row.appendChild(meta); row.appendChild(acts);
+        box.appendChild(row);
+      });
+    }).catch(function () { box.innerHTML = '<div class="muted small">could not load VPN profiles</div>'; });
+  }
+  function toggleVpnImport() {
+    var f = $("vpn-import-form"); if (!f) return;
+    f.classList.toggle("hidden");
+    if (!f.classList.contains("hidden")) { $("vpn-err").textContent = ""; $("vpn-name").focus(); }
+  }
+  function hideVpnImport() { var f = $("vpn-import-form"); if (f) f.classList.add("hidden"); }
+  function submitVpnImport(ev) {
+    ev.preventDefault();
+    var name = $("vpn-name").value.replace(/^\s+|\s+$/g, "");
+    var conf = $("vpn-conf").value;
+    var err = $("vpn-err"); err.textContent = "";
+    if (!name) { err.textContent = "enter a profile name"; return; }
+    if (!conf.replace(/\s/g, "")) { err.textContent = "paste a WireGuard config"; return; }
+    var btn = $("vpn-import-form").querySelector('button[type="submit"]'); btn.disabled = true;
+    api("vpn_import", "POST", { name: name, conf: conf }).then(function (res) {
+      btn.disabled = false;
+      if (res && res.ok) { $("vpn-name").value = ""; $("vpn-conf").value = ""; hideVpnImport(); loadVpn(); setStatus("VPN profile imported: " + name); }
+      else { err.textContent = (res && res.error) || "import failed"; }
+    }).catch(function (e) { btn.disabled = false; if (!(e && e.authLost)) err.textContent = "import failed"; });
+  }
+  function connectVpn(name, btn) {
+    if (local) { setStatus("confirm or undo the current change first"); return; }
+    btn.disabled = true; var old = btn.textContent; btn.textContent = "Connecting…";
+    setStatus("applying VPN profile “" + name + "”…");
+    api("vpn_apply", "POST", { name: name }).then(function (res) {
+      btn.disabled = false; btn.textContent = old;
+      setStatus((res && res.ok) ? ("VPN connected: " + name) : ("VPN: " + ((res && res.error) || "apply failed")));
+      loadVpn(); refresh();
+    }).catch(function (e) { btn.disabled = false; btn.textContent = old; if (!(e && e.authLost)) { setStatus("VPN apply failed"); loadVpn(); refresh(); } });
+  }
+  function deleteVpn(name, btn) {
+    if (!window.confirm("Delete VPN profile '" + name + "'?")) return;
+    btn.disabled = true;
+    api("vpn_delete", "POST", { name: name }).then(function (res) {
+      btn.disabled = false;
+      if (res && res.ok) loadVpn(); else setStatus("VPN delete: " + ((res && res.error) || "failed"));
+    }).catch(function (e) { btn.disabled = false; if (!(e && e.authLost)) setStatus("VPN delete failed"); });
+  }
+  function vpnFilePicked(ev) {
+    var f = ev.target.files && ev.target.files[0]; if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      $("vpn-conf").value = rd.result || "";
+      if (!$("vpn-name").value) $("vpn-name").value = f.name.replace(/\.conf$/i, "").replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase().slice(0, 32);
+    };
+    rd.readAsText(f);
   }
   function updateInsecureNote(secure) {
     var n = $("auth-insecure"); if (!n) return;

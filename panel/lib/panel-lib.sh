@@ -779,6 +779,193 @@ vpn_reconnect() {
 	echo ok
 }
 
+# ---------------------------------------------------------------------------
+# VPN PROFILES  (import WireGuard .conf, store many, switch between them)
+# Profiles live in /etc/nomadwrt/vpn.d/<name> (chmod 600, root-only, NOT in the
+# repo — they hold the private key). Applying one writes its fields into the live
+# wgvpn interface + peer (uci), brings it up, waits for a handshake, and REVERTS
+# to the previous network config if none appears. The kill switch stays pinned to
+# the interface, so a switch is never a leak. The .conf is parsed with awk/sed and
+# every value is validated (base64 keys, host:port, CIDRs) — NEVER sourced/eval'd,
+# and values only ever flow into quoted `uci set` arguments.
+# ---------------------------------------------------------------------------
+VPN_DIR="${VPN_DIR:-/etc/nomadwrt/vpn.d}"
+VPN_PEER="${VPN_PEER:-${VPN_IFACE}_peer}"
+VPN_ACTIVE_FILE="${VPN_ACTIVE_FILE:-/etc/nomadwrt/vpn.active}"
+VPN_HANDSHAKE_WAIT="${VPN_HANDSHAKE_WAIT:-12}"
+
+vpn_name_ok() {
+	case "$1" in
+		''|.|..) return 1 ;;
+		.*) return 1 ;;
+		*.tmp.*) return 1 ;;
+		*[!a-z0-9._-]*) return 1 ;;
+	esac
+	[ "${#1}" -le 32 ]
+}
+
+vpn_active_get() { head -n1 "$VPN_ACTIVE_FILE" 2>/dev/null; }
+vpn_active_set() { ( umask 077; printf '%s\n' "$1" > "$VPN_ACTIVE_FILE" ) 2>/dev/null; }
+
+# one field from a stored profile (values are pre-validated; read, never sourced)
+vpn_pget() { sed -n "s/^$1=//p" "$VPN_DIR/$2" 2>/dev/null | head -n1; }
+
+vpn_profiles_json() {
+	local first=1 n active ep
+	active="$(vpn_active_get)"
+	printf '['
+	for n in $(ls -1 "$VPN_DIR" 2>/dev/null); do
+		case "$n" in *.tmp.*) continue ;; esac
+		vpn_name_ok "$n" || continue
+		[ -s "$VPN_DIR/$n" ] || continue
+		ep="$(vpn_pget EP_HOST "$n"):$(vpn_pget EP_PORT "$n")"
+		[ "$first" = 1 ] || printf ','
+		first=0
+		printf '{"name":"%s","active":%s,"endpoint":"%s"}' \
+			"$(jstr "$n")" "$([ "$n" = "$active" ] && echo true || echo false)" "$(jstr "$ep")"
+	done
+	printf ']'
+}
+
+# extract a WG key's value (case-insensitive key, comments stripped, trimmed)
+vpn_conf_get() {
+	awk -v want="$(printf '%s' "$1" | tr 'A-Z' 'a-z')" '
+		{ line=$0; sub(/[#;].*/,"",line)
+		  eq=index(line,"="); if(eq==0) next
+		  k=substr(line,1,eq-1); v=substr(line,eq+1)
+		  gsub(/^[ \t]+|[ \t]+$/,"",k); gsub(/^[ \t]+|[ \t]+$/,"",v)
+		  if(tolower(k)==want){ print v; exit } }'
+}
+
+vpn_valid_b64key() {
+	case "$1" in *[!A-Za-z0-9+/=]*) return 1 ;; esac
+	[ "${#1}" -eq 44 ]
+}
+vpn_valid_cidrlist() {
+	local v
+	v="$(printf '%s' "$1" | tr -d ' ')"
+	[ -n "$v" ] || return 1
+	case "$v" in *[!0-9A-Fa-f.:/,]*) return 1 ;; esac
+	return 0
+}
+vpn_valid_endpoint(){
+	local host="${1%:*}" port="${1##*:}"
+	case "$port" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || return 1
+	[ -n "$host" ] || return 1
+	case "$host" in *[!A-Za-z0-9.-]*) return 1 ;; esac
+	return 0
+}
+
+vpn_import() {
+	# $1 name; .conf text on stdin -> parse+validate+store. 0 ok; 2-8 = which field bad
+	local name="$1" conf priv pub ep ephost epport addr allowed psk dns mtu keep tmp
+	vpn_name_ok "$name" || return 2
+	conf="$(cat)"
+	priv="$(printf '%s' "$conf"    | vpn_conf_get PrivateKey)"
+	pub="$(printf '%s' "$conf"     | vpn_conf_get PublicKey)"
+	ep="$(printf '%s' "$conf"      | vpn_conf_get Endpoint)"
+	addr="$(printf '%s' "$conf"    | vpn_conf_get Address)"
+	allowed="$(printf '%s' "$conf" | vpn_conf_get AllowedIPs)"
+	psk="$(printf '%s' "$conf"     | vpn_conf_get PresharedKey)"
+	dns="$(printf '%s' "$conf"     | vpn_conf_get DNS)"
+	mtu="$(printf '%s' "$conf"     | vpn_conf_get MTU)"
+	keep="$(printf '%s' "$conf"    | vpn_conf_get PersistentKeepalive)"
+	[ -n "$allowed" ] || allowed="0.0.0.0/0"
+	vpn_valid_b64key "$priv"       || return 3
+	vpn_valid_b64key "$pub"        || return 4
+	vpn_valid_endpoint "$ep"       || return 5
+	ephost="${ep%:*}"; epport="${ep##*:}"
+	[ -n "$addr" ] && vpn_valid_cidrlist "$addr"    || return 6
+	vpn_valid_cidrlist "$allowed"  || return 7
+	[ -z "$psk" ] || vpn_valid_b64key "$psk" || return 8
+	case "$mtu"  in ''|*[!0-9]*) mtu="" ;; esac
+	case "$keep" in ''|*[!0-9]*) keep="" ;; esac
+	[ -z "$dns" ] || vpn_valid_cidrlist "$dns" || dns=""
+	mkdir -p "$VPN_DIR" 2>/dev/null; chmod 700 "$VPN_DIR" 2>/dev/null
+	tmp="$VPN_DIR/$name.tmp.$$"
+	( umask 077; {
+		printf 'PRIV=%s\n'    "$priv"
+		printf 'PUB=%s\n'     "$pub"
+		printf 'EP_HOST=%s\n' "$ephost"
+		printf 'EP_PORT=%s\n' "$epport"
+		printf 'ADDR=%s\n'    "$addr"
+		printf 'ALLOWED=%s\n' "$allowed"
+		[ -n "$psk" ]  && printf 'PSK=%s\n'  "$psk"
+		[ -n "$mtu" ]  && printf 'MTU=%s\n'  "$mtu"
+		[ -n "$keep" ] && printf 'KEEP=%s\n' "$keep"
+		[ -n "$dns" ]  && printf 'DNS=%s\n'  "$dns"
+		:
+	} > "$tmp" ; ) 2>/dev/null || return 1
+	mv "$tmp" "$VPN_DIR/$name" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
+	chmod 600 "$VPN_DIR/$name" 2>/dev/null
+	return 0
+}
+
+vpn_apply() {
+	# $1 profile -> write to wgvpn, bring up, verify handshake; revert on fail.
+	# echoes: ok | nohandshake | error
+	local name="$1" priv pub ephost epport addr allowed psk mtu keep a i st
+	vpn_name_ok "$name" || { echo error; return 2; }
+	[ -s "$VPN_DIR/$name" ] || { echo error; return 2; }
+	priv="$(vpn_pget PRIV "$name")"; pub="$(vpn_pget PUB "$name")"
+	ephost="$(vpn_pget EP_HOST "$name")"; epport="$(vpn_pget EP_PORT "$name")"
+	addr="$(vpn_pget ADDR "$name")"; allowed="$(vpn_pget ALLOWED "$name")"
+	psk="$(vpn_pget PSK "$name")"; mtu="$(vpn_pget MTU "$name")"; keep="$(vpn_pget KEEP "$name")"
+	# re-validate before touching uci (defense in depth; the stored file is root-only)
+	vpn_valid_b64key "$priv" && vpn_valid_b64key "$pub" && vpn_valid_endpoint "$ephost:$epport" \
+		&& vpn_valid_cidrlist "$addr" && vpn_valid_cidrlist "$allowed" || { echo error; return 3; }
+	[ -z "$psk" ] || vpn_valid_b64key "$psk" || { echo error; return 3; }
+	[ -f "$PENDING" ] && { echo busy; return 4; }   # don't clobber an armed rollback snapshot
+	snapshot_make
+	uci set "network.$VPN_IFACE.private_key=$priv"
+	uci -q delete "network.$VPN_IFACE.addresses"
+	for a in $(printf '%s' "$addr" | tr ',' ' '); do [ -n "$a" ] && uci add_list "network.$VPN_IFACE.addresses=$a"; done
+	[ -n "$mtu" ] && uci set "network.$VPN_IFACE.mtu=$mtu"
+	# ensure exactly one peer section of the right type (provisioning may have named
+	# it differently, e.g. vpn_peer); drop any existing, declare our canonical one
+	for a in $(uci show network 2>/dev/null | grep "=wireguard_$VPN_IFACE" | cut -d. -f2 | cut -d= -f1); do
+		uci -q delete "network.$a"
+	done
+	uci set "network.$VPN_PEER=wireguard_$VPN_IFACE"
+	uci set "network.$VPN_PEER.public_key=$pub"
+	if [ -n "$psk" ]; then uci set "network.$VPN_PEER.preshared_key=$psk"; else uci -q delete "network.$VPN_PEER.preshared_key"; fi
+	uci set "network.$VPN_PEER.endpoint_host=$ephost"
+	uci set "network.$VPN_PEER.endpoint_port=$epport"
+	uci -q delete "network.$VPN_PEER.allowed_ips"
+	for a in $(printf '%s' "$allowed" | tr ',' ' '); do [ -n "$a" ] && uci add_list "network.$VPN_PEER.allowed_ips=$a"; done
+	[ -n "$keep" ] && uci set "network.$VPN_PEER.persistent_keepalive=$keep"
+	uci commit network
+	ifdown "$VPN_IFACE" >/dev/null 2>&1
+	ifup "$VPN_IFACE" >/dev/null 2>&1
+	i=0
+	while [ "$i" -lt "$VPN_HANDSHAKE_WAIT" ]; do
+		sleep 1; i=$((i+1))
+		st="$(vpn_status | awk '{print $1}')"
+		if [ "$st" = up ]; then vpn_active_set "$name"; log "vpn profile applied: $name"; echo ok; return 0; fi
+	done
+	snapshot_restore
+	ifup "$VPN_IFACE" >/dev/null 2>&1
+	log "vpn profile $name: no handshake, reverted"
+	echo nohandshake
+	return 1
+}
+
+vpn_delete() {
+	local name="$1" wasactive=""
+	vpn_name_ok "$name" || return 2
+	[ -s "$VPN_DIR/$name" ] || return 4
+	[ "$(vpn_active_get)" = "$name" ] && wasactive=1
+	rm -f "$VPN_DIR/$name" 2>/dev/null
+	if [ -n "$wasactive" ]; then
+		rm -f "$VPN_ACTIVE_FILE" 2>/dev/null
+		ifdown "$VPN_IFACE" >/dev/null 2>&1                                 # disconnect the live tunnel
+		uci -q delete "network.$VPN_IFACE.private_key"; uci commit network  # scrub the secret from config
+		log "vpn active profile deleted: $name (disconnected, key scrubbed)"
+	fi
+	return 0
+}
+
 status_json() {
 	local up updev vpn_state vpn_age onion_state onion_ready nb_state nb_ip ts_state ts_ip lab_state lab_ip pend p_action p_remain p_dl p_tok
 	up="$(active_uplink_key)"; updev="$(active_uplink_dev)"

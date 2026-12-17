@@ -133,7 +133,7 @@ if auth_admin_exists; then
 	case "$ACTION" in
 		auth_status|auth_login|auth_register) : ;;
 		auth_setup_admin) err 409 "already configured" ;;
-		auth_users|auth_user_reset)
+		auth_users|auth_user_reset|vpn_profiles|vpn_import|vpn_apply|vpn_delete|vpn_reconnect)
 			[ -n "$SESS_USER" ] || err_auth 401 "login required"
 			[ "$IS_ADMIN" = 1 ] || err 403 "admin only" ;;
 		*) [ -n "$SESS_USER" ] || err_auth 401 "login required" ;;
@@ -256,6 +256,54 @@ case "$ACTION" in
 		auth_delete_user "$un" || err 500 "reset failed"
 		log "admin reset account: $un"
 		send 200 '{"ok":true}'
+		;;
+
+	vpn_profiles)
+		send 200 "{\"profiles\":$(vpn_profiles_json),\"iface\":\"$(jstr "$VPN_IFACE")\"}"
+		;;
+
+	vpn_import)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		name="$(body_get name | tr 'A-Z' 'a-z')"
+		vpn_name_ok "$name" || err 400 "invalid profile name (a-z 0-9 . _ - , max 32)"
+		conf="$(body_get conf)"
+		[ -n "$conf" ] || err 400 "paste a WireGuard config"
+		printf '%s' "$conf" | vpn_import "$name"
+		case "$?" in
+			0)   log "vpn profile imported: $name"; send 200 '{"ok":true}' ;;
+			2)   err 400 "invalid profile name" ;;
+			3|4) err 400 "missing or invalid WireGuard key (PrivateKey/PublicKey)" ;;
+			5)   err 400 "missing or invalid Endpoint (host:port)" ;;
+			6)   err 400 "missing or invalid Address" ;;
+			7)   err 400 "invalid AllowedIPs" ;;
+			8)   err 400 "invalid PresharedKey" ;;
+			*)   err 500 "could not import profile" ;;
+		esac
+		;;
+
+	vpn_apply)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		name="$(body_get name | tr 'A-Z' 'a-z')"
+		vpn_name_ok "$name" || err 400 "invalid profile name"
+		r="$(vpn_apply "$name")"
+		case "$r" in
+			ok)          send 200 '{"ok":true,"result":"connected"}' ;;
+			nohandshake) err 409 "no handshake — reverted to the previous VPN" ;;
+			busy)        err 409 "confirm or undo the pending change first" ;;
+			*)           err 500 "apply failed" ;;
+		esac
+		;;
+
+	vpn_delete)
+		[ "$METHOD" = "POST" ] || err 405 "post required"
+		name="$(body_get name | tr 'A-Z' 'a-z')"
+		vpn_name_ok "$name" || err 400 "invalid profile name"
+		vpn_delete "$name"
+		case "$?" in
+			0) log "vpn profile deleted: $name"; send 200 '{"ok":true}' ;;
+			4) err 404 "no such profile" ;;
+			*) err 500 "delete failed" ;;
+		esac
 		;;
 
 	status)
