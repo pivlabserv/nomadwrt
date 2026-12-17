@@ -323,7 +323,7 @@ vpn_status() {
 
 onion_status() {
 	# echoes: state(on|off|absent) ready(ready|notready|unknown)
-	local cmd out st rd
+	local cmd out st rd cc age
 	cmd="${ONION_CMD%% *}"
 	command -v "$cmd" >/dev/null 2>&1 || { echo "absent unknown"; return; }
 	out="$($ONION_CMD status 2>/dev/null)"
@@ -335,6 +335,17 @@ onion_status() {
 	# literal word "Bootstrapped" sitting in a hint must NOT be read as ready
 	if echo "$out" | grep -qiE 'bootstrapped 100|100%|\(gotowy\)|: *dziala'; then rd=ready
 	elif echo "$out" | grep -qiE 'nie gotowy|not ready'; then rd=notready
+	fi
+	# the wrapper greps a "Bootstrapped 100" log line that rotates out of the ring
+	# buffer after a few hours, so it reads "not ready" on a long-running, working
+	# tor. Trust a fresh tor consensus cache instead (only written while bootstrapped).
+	if [ "$rd" != ready ]; then
+		cc="${ONION_READY_FILE:-/var/lib/tor/cached-microdesc-consensus}"
+		[ -s "$cc" ] || cc=/var/lib/tor/cached-consensus
+		if [ -s "$cc" ]; then
+			age=$(( $(now) - $(date -r "$cc" +%s 2>/dev/null || echo 0) ))
+			[ "$age" -gt 0 ] && [ "$age" -le 10800 ] && rd=ready
+		fi
 	fi
 	echo "$st $rd"
 }
