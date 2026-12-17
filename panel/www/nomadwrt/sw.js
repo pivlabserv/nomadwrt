@@ -1,17 +1,19 @@
 /* nomadwrt panel — service worker.
  *
- * Goal: make the panel installable and open instantly / offline, WITHOUT ever
- * showing stale router data. So:
- *   - the static app shell (HTML/CSS/JS/icons/manifest) is precached, and
+ * Goal: installable + offline-capable, but NEVER stale. So:
+ *   - the app shell (HTML/CSS/JS/icons) is served NETWORK-FIRST — a freshly
+ *     deployed panel shows immediately; the cache is only a fallback when the
+ *     router is unreachable (offline). (Cache-first would pin an old UI until a
+ *     version bump, which is exactly the stale-shell trap we avoid here.)
  *   - every cgi-bin API request is network-only (no cache, no stale fallback),
  *     so live status / IP / Wi-Fi data always comes straight from the router.
  *
- * Bump CACHE_VERSION whenever any shell asset changes (install-panel.sh ships a
- * new panel) — the activate handler then drops every older cache.
+ * The shell is still precached on install for offline use; bump CACHE_VERSION
+ * when shipping a new panel so the activate handler drops older caches.
  */
 "use strict";
 
-const CACHE_VERSION = "nomadwrt-v1";
+const CACHE_VERSION = "nomadwrt-v2";
 
 // App shell — relative to this script's scope (the panel root).
 const SHELL = [
@@ -66,24 +68,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // App shell: cache-first for instant / offline load, falling back to network
-  // (and, for navigations, to the cached index as a last resort).
+  // App shell: NETWORK-FIRST so a freshly deployed panel shows at once; the cache
+  // is only a fallback when the router is unreachable (offline).
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req)
-        .then((res) => {
-          // Opportunistically cache same-origin shell assets fetched at runtime.
-          if (res && res.ok && res.type === "basic") {
-            const copy = res.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => {
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok && res.type === "basic") {
+          const copy = res.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
           if (req.mode === "navigate") return caches.match("./index.html");
           return Response.error();
-        });
-    })
+        })
+      )
   );
 });
