@@ -137,33 +137,21 @@ router and is **never** served from the cache, so what you see is real.
 3. Launch **nomadwrt** from the home screen — standalone, dark-themed, with a
    maskable icon.
 
-> **Prerequisite — the panel must be served over HTTPS.**
-> Service workers (what makes the panel installable and offline-capable) only run
-> in a *secure context*: **HTTPS**, or `localhost` / `127.0.0.1`. The router
-> currently serves the panel over **plain HTTP on the LAN IP**, where the browser
-> refuses to register the service worker — so on-device install first needs
-> uhttpd to serve the `nomadwrt` instance over HTTPS with a **self-signed**
-> certificate. On OpenWrt that is the uhttpd TLS module plus `px5g` (the exact
-> package names depend on your build — e.g. `uhttpd-mod-tls` + `px5g-wolfssl`):
+> **The panel must be served over HTTPS** for the PWA to install (service workers
+> only run in a *secure context*). This ships as a one-command, idempotent setup —
+> a self-signed cert (EC P-256, CN + SAN = the LAN IP) added to the panel's uhttpd
+> instance, keeping the plain-HTTP listener too so you can't be locked out:
 >
 > ```sh
-> # on the router (OpenWrt, apk)
-> apk add uhttpd-mod-tls px5g-wolfssl
-> # self-signed cert/key for the panel
-> px5g selfsigned -days 3650 -newkey rsa:2048 \
->   -keyout /etc/nomadwrt/panel.key -out /etc/nomadwrt/panel.crt -subj /CN=nomadwrt
-> # point the nomadwrt uhttpd instance at it and add an HTTPS listener
-> uci add_list uhttpd.nomadwrt.listen_https="<LAN_IP>:<https-port>"
-> uci set uhttpd.nomadwrt.cert="/etc/nomadwrt/panel.crt"
-> uci set uhttpd.nomadwrt.key="/etc/nomadwrt/panel.key"
-> uci commit uhttpd && /etc/init.d/uhttpd restart
+> # on the router (OpenWrt), from a copy of this repo
+> sh provision/enable-panel-https.sh
+> # -> panel now also on  https://<LAN_IP>:8443   (HTTP stays on :8080)
 > ```
 >
-> A self-signed cert triggers a one-time browser trust warning on the LAN — accept
-> it. This HTTPS step overlaps with the planned **panel login + self-signed
-> HTTPS** hardening (see [Roadmap](#roadmap)) and is **deferred** for now. Until
-> then you can still try the PWA from a desktop by serving the
-> `panel/www/nomadwrt/` folder over `http://127.0.0.1:<port>`.
+> `install-panel.sh` runs this automatically. A self-signed cert triggers a
+> one-time browser trust warning on the LAN — accept it once. Over HTTPS the login
+> password and session cookie are encrypted (the cookie gains `Secure`), which
+> matters on an open AP where plain HTTP would be sniffable.
 
 ## Secrets
 
@@ -171,19 +159,24 @@ The repo is generic by construction. Real keys, SSIDs, MACs, IPs and endpoints
 live **only** in `secrets.local`, which `.gitignore` excludes. Never commit it.
 Copy `secrets.example`, fill it, keep it local.
 
-## Security model (minimal: no auth yet)
+## Security model
 
 - The panel binds to the **LAN address only** and runs as root (uhttpd CGI).
-  Access control is "reachable only from the trusted LAN"; there is no login yet.
-- A **token/login** in front of the panel is the first hardening step before
-  exposing it any wider — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- Request input is never passed to a shell `eval`; values flow into `uci set`.
+- **Login required.** First run forces setting a panel password (gated by a
+  one-time, root-only setup token so nobody on an open AP can claim it first);
+  after that every action needs a session. Sessions are 192-bit random tokens in
+  a `HttpOnly`, `SameSite=Strict` cookie (`Secure` over HTTPS), with a login
+  throttle and SSH-based password recovery (`rm /etc/nomadwrt/panel.auth`).
+- **HTTPS** (self-signed, see above) encrypts the password and cookie on the LAN.
+- Password hashing uses `openssl passwd -6` (`$6$` SHA-512 crypt), with a
+  salted-sha256 fallback. Request input is never passed to a shell `eval`; values
+  flow into `uci set`, and a CSRF guard plus `SameSite=Strict` block cross-site POSTs.
 
 ## Roadmap
 
 - [x] Tor (onion routing) on/off toggle in the panel.
 - [x] Diagnostics + hardware watchdog (persistent logs, health snapshots, auto-reboot).
-- [ ] Token/login + CSRF on the panel.
+- [x] Token/login + CSRF on the panel (first-run password, sessions, self-signed HTTPS).
 - [x] Wi-Fi management (rename SSID, password, channel, enable/disable) from the panel — behind auto-rollback.
 - [ ] Lighten the status poll (don't shell out to `logread` on every 3 s tick).
 - [ ] onion-over-VPN / obfs4 bridges so the onion path works on hostile uplinks.

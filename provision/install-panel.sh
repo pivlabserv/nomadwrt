@@ -128,6 +128,12 @@ uci commit uhttpd
 /etc/init.d/nomadwrt-rollbackd restart 2>/dev/null || /etc/init.d/nomadwrt-rollbackd start 2>/dev/null || true
 /etc/init.d/uhttpd restart 2>/dev/null || true
 
+# --- optional: self-signed HTTPS for the panel (LAN-only). Best-effort; it keeps
+#     the HTTP listener too, so a cert problem can never lock you out. ---
+if [ -f "$REPO/provision/enable-panel-https.sh" ]; then
+	sh "$REPO/provision/enable-panel-https.sh" || echo "   note: HTTPS setup skipped (panel still reachable on HTTP)"
+fi
+
 # --- keep panel files across sysupgrade ---
 for p in /usr/lib/nomadwrt/panel-lib.sh /www/nomadwrt \
          /etc/nomadwrt/panel.conf /etc/nomadwrt/panel.auth /etc/init.d/nomadwrt-rollbackd; do

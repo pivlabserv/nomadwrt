@@ -24,6 +24,9 @@
 <div id="authgate" class="authgate hidden">
   <div class="authbox">
     <div class="authbrand">nomad<span>wrt</span></div>
+    <div id="auth-insecure" class="authnote hidden">
+      On <strong>HTTP</strong> your password is sent unencrypted. <a id="auth-https-link" href="#">Use HTTPS&nbsp;&rarr;</a>
+    </div>
     <form id="auth-login-form" class="authform hidden" autocomplete="on">
       <p class="authmsg">Enter the panel password to continue.</p>
       <input id="auth-login-pw" type="password" placeholder="password" autocomplete="current-password" required>

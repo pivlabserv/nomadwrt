@@ -656,6 +656,15 @@
       else { err.textContent = res.body.error || "could not change password"; }
     }).catch(function () { btn.disabled = false; err.textContent = "could not change password"; });
   }
+  function updateInsecureNote(secure) {
+    var n = $("auth-insecure"); if (!n) return;
+    var insecure = (secure === false) && (location.protocol === "http:");
+    n.classList.toggle("hidden", !insecure);
+    if (insecure) {
+      var a = $("auth-https-link");
+      if (a) a.href = "https://" + location.hostname + ":8443" + location.pathname + location.search;
+    }
+  }
   function bootAuth() {
     wireAuthForms();
     var tries = 0;
@@ -663,6 +672,7 @@
       fetch(API + "?action=auth_status", { cache: "no-store" })
         .then(function (r) { return r.json(); })
         .then(function (s) {
+          updateInsecureNote(s && s.secure);
           if (s && s.authed) showApp();
           else showGate(s && s.configured ? "login" : "setup", s || {});
         })

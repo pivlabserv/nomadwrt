@@ -214,6 +214,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   padding:12px 13px;font-size:15px;width:100%}
 .authform input:focus{outline:none;border-color:var(--accent)}
 .autherr{font-size:12px;color:#ffb4ae;min-height:15px}
+.authnote{font-size:12px;color:#f0d58a;background:rgba(210,153,34,.12);border:1px solid rgba(210,153,34,.4);border-radius:9px;padding:8px 10px;line-height:1.5}
+.authnote a{color:var(--accent);text-decoration:none;white-space:nowrap}
+.authnote a:hover{text-decoration:underline}
 
 /* header actions (change password / log out) */
 .top{align-items:center;flex-wrap:wrap;gap:6px 10px}
