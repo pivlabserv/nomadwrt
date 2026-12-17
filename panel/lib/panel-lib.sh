@@ -328,8 +328,14 @@ onion_status() {
 	command -v "$cmd" >/dev/null 2>&1 || { echo "absent unknown"; return; }
 	out="$($ONION_CMD status 2>/dev/null)"
 	st=off; rd=unknown
-	echo "$out" | grep -qiE '(enable=1|mode:? *on|: *on( |$)|^on$| on$)' && st=on
-	echo "$out" | grep -qiE 'ready|100%|bootstrapped|dziala' && rd=ready
+	# state: the wrapper prints a mode line ending in "(on)" / "(off)"
+	echo "$out" | grep -qiE '\(on\)|enable=1|mode:? *on|^on$' && st=on
+	echo "$out" | grep -qiE '\(off\)|mode:? *off|^off$' && st=off
+	# ready: only a real "bootstrapped 100%" / "(gotowy)"; "NIE gotowy" and the
+	# literal word "Bootstrapped" sitting in a hint must NOT be read as ready
+	if echo "$out" | grep -qiE 'bootstrapped 100|100%|\(gotowy\)|: *dziala'; then rd=ready
+	elif echo "$out" | grep -qiE 'nie gotowy|not ready'; then rd=notready
+	fi
 	echo "$st $rd"
 }
 
